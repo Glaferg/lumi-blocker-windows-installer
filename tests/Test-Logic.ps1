@@ -8,6 +8,7 @@ $lib = Join-Path $repo 'src\installer\lib'
 . (Join-Path $lib 'Firefox.ps1')
 . (Join-Path $lib 'Origins.ps1')
 . (Join-Path $lib 'NativeHost.ps1')
+. (Join-Path $lib 'Ollama.ps1')
 
 function Assert-True {
     param($Condition, [string]$Message)
@@ -15,6 +16,14 @@ function Assert-True {
 }
 
 $product = Get-LumiProduct
+
+$procNames = Get-OllamaProcessNames -ExePath 'C:\Users\a\AppData\Local\Programs\Ollama\ollama.exe'
+Assert-True ($procNames -contains 'ollama app') 'The Ollama tray app is not restarted, so new origins would not apply.'
+Assert-True ($procNames -contains 'ollama') 'The Ollama server is not restarted.'
+$uiText = [System.IO.File]::ReadAllText((Join-Path $repo 'src\installer\lib\Ui.ps1'))
+Assert-True ($uiText.Contains('ConvertTo-LumiColor -Hex $colors.accent -Opacity $fadeIn')) 'The problem screen is not soft blue.'
+$installText = [System.IO.File]::ReadAllText((Join-Path $repo 'src\installer\Install-Lumi.ps1'))
+Assert-True ($installText.Contains('restarting Ollama once more')) 'No second restart when the origins did not apply.'
 Assert-True ($product.colors.background -eq '#1E222A') 'Background color changed.'
 Assert-True ($product.colors.cream -eq '#E5E9F0') 'Cream color changed.'
 Assert-True ($product.colors.sage -eq '#A3BE8C') 'Sage color changed.'

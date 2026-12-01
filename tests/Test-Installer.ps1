@@ -317,7 +317,7 @@ try {
     Assert-CleanOutput $unverified.Stdout
     Assert-True ($unverified.Stdout.Contains('Run setup again.')) ('Unverified text was wrong. out=' + $unverified.Stdout + ' err=' + $unverified.Stderr)
     Assert-True (-not (Test-Path -LiteralPath (Join-Path $unverifiedOllama 'setup-count.txt'))) 'The unverified download was started.'
-    Assert-Pixel -Path (Join-Path $unverifiedShots 'error.png') -X $layout.CharacterX -Y $layout.CharacterY -Red 163 -Green 190 -Blue 140 -Message 'Gentle Lumi'
+    Assert-Pixel -Path (Join-Path $unverifiedShots 'error.png') -X $layout.CharacterX -Y $layout.CharacterY -Red 106 -Green 140 -Blue 175 -Message 'Gentle blue Lumi'
     $unverifiedRemove = Invoke-LumiChild -InstallerArgs @('-Silent', '-Uninstall', '-InstallRoot', $unverifiedRoot)
     Assert-True ($unverifiedRemove.ExitCode -eq 0) 'Remove failed after an unverified download.'
 
@@ -338,7 +338,7 @@ try {
     Assert-True ($modelSettings.mode -eq 'balanced') 'Failed Thorough setup did not move to Balanced.'
     $modelState = Read-LumiJsonFile -Path (Join-Path $modelRoot 'install-state.json')
     if ($modelState.ContainsKey('backendPid')) { $cleanupPids.Add([int]$modelState['backendPid']) }
-    Assert-Pixel -Path (Join-Path $modelShots 'error.png') -X $layout.CharacterX -Y $layout.CharacterY -Red 163 -Green 190 -Blue 140 -Message 'Gentle Lumi'
+    Assert-Pixel -Path (Join-Path $modelShots 'error.png') -X $layout.CharacterX -Y $layout.CharacterY -Red 106 -Green 140 -Blue 175 -Message 'Gentle blue Lumi'
     $modelLog = [System.IO.File]::ReadAllText((Join-Path $modelRoot 'logs\install.log'))
     Assert-True ($modelLog.Contains('Getting Gemma ready')) 'Model download step was skipped.'
     Assert-True ($modelRun.Stdout -notmatch 'fake pull') 'Model error text included program output.'

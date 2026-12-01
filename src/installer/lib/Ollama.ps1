@@ -238,33 +238,53 @@ public class LumiLinePump {
     return [int]$proc.ExitCode
 }
 
+function Get-OllamaProcessNames {
+    # The tray app ("ollama app") restarts the server with the environment it started with,
+    # so it has to stop too or the new OLLAMA_ORIGINS never reaches the server.
+    param([string]$ExePath)
+    $names = New-Object System.Collections.Generic.List[string]
+    $names.Add('ollama app')
+    $leaf = ([string]$ExePath -split '[\\/]')[-1]
+    $name = [System.IO.Path]::GetFileNameWithoutExtension($leaf)
+    if ($name -and -not $names.Contains($name)) { $names.Add($name) }
+    return ,$names.ToArray()
+}
+
+function Get-OllamaRunning {
+    param([string[]]$Names)
+    $found = @()
+    foreach ($n in $Names) { $found += @(Get-Process -Name $n -ErrorAction SilentlyContinue) }
+    return ,$found
+}
+
 function Stop-OllamaGracefully {
     param([string]$ExePath)
-    $name = [System.IO.Path]::GetFileNameWithoutExtension($ExePath)
-    if (-not $name) { return }
-    $running = @(Get-Process -Name $name -ErrorAction SilentlyContinue)
-    if ($running.Count -eq 0) { return }
+    $names = Get-OllamaProcessNames -ExePath $ExePath
+    $running = Get-OllamaRunning -Names $names
+    if ($running.Count -eq 0) { return $false }
+    Write-LumiLog ('restarting Ollama so the Firefox permission applies (' + $running.Count + ' running)')
     foreach ($proc in $running) {
         try { [void]$proc.CloseMainWindow() } catch {}
     }
-    $deadline = (Get-Date).AddSeconds(2)
+    $deadline = (Get-Date).AddSeconds(3)
     while ((Get-Date) -lt $deadline) {
-        if (-not (Get-Process -Name $name -ErrorAction SilentlyContinue)) { return }
+        if ((Get-OllamaRunning -Names $names).Count -eq 0) { return $true }
         Send-LumiUiPulse
         Start-Sleep -Milliseconds 200
     }
-    foreach ($proc in @(Get-Process -Name $name -ErrorAction SilentlyContinue)) {
+    foreach ($proc in (Get-OllamaRunning -Names $names)) {
         try { Stop-Process -Id $proc.Id -ErrorAction SilentlyContinue } catch {}
     }
     Start-Sleep -Milliseconds 300
-    foreach ($proc in @(Get-Process -Name $name -ErrorAction SilentlyContinue)) {
+    foreach ($proc in (Get-OllamaRunning -Names $names)) {
         try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch {}
     }
+    return $true
 }
 
 function Start-OllamaBackend {
     param([string]$ExePath)
-    Stop-OllamaGracefully -ExePath $ExePath
+    [void](Stop-OllamaGracefully -ExePath $ExePath)
     $backend = Start-Process -FilePath $ExePath -ArgumentList @('app') -PassThru -WindowStyle Hidden
     return [int]$backend.Id
 }

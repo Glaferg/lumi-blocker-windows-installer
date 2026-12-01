@@ -360,6 +360,12 @@ function Invoke-LumiSetup {
         $state['backendPid'] = Start-OllamaBackend -ExePath $ollamaExe
         Write-LumiLog ('backend ' + $state['backendPid'])
         $cors = Test-OllamaCorsAllowed -BaseUrl ([string]$product.ollamaBaseUrl)
+        if (-not $cors) {
+            # Something already running kept the old environment; one more clean restart.
+            Write-LumiLog 'cors not yet allowed; restarting Ollama once more'
+            $state['backendPid'] = Start-OllamaBackend -ExePath $ollamaExe
+            $cors = Test-OllamaCorsAllowed -BaseUrl ([string]$product.ollamaBaseUrl)
+        }
         $state['corsAllowed'] = [bool]$cors
         if (-not $cors) { $warnings.Add($messages.BackendAlreadyOpen) }
         Write-LumiJsonFile -Object $state -Path $statePath
