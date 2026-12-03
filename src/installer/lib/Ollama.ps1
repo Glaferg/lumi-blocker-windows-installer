@@ -11,7 +11,8 @@ function Send-LumiUiPulse {
 function Get-LumiOllamaProgressText {
     param(
         [int64]$Bytes,
-        [int]$Dot
+        [int]$Dot,
+        [int64]$Total = -1
     )
     if ($Bytes -le 0) {
         $count = ($Dot % 3) + 1
@@ -19,7 +20,32 @@ function Get-LumiOllamaProgressText {
     }
     $mb = [Math]::Round(($Bytes / 1MB), 1)
     if ($mb -lt 0.1) { $mb = 0.1 }
+    if ($Total -gt 0 -and $Bytes -le $Total) {
+        $percent = [int][Math]::Floor(($Bytes * 100) / $Total)
+        $totalMb = [Math]::Round(($Total / 1MB), 0)
+        return ('Downloading Ollama... ' + $percent + '% (' + [Math]::Round($mb, 0) + ' of ' + $totalMb + ' MB)')
+    }
     return ('Downloading Ollama... ' + $mb + ' MB')
+}
+
+function Get-LumiFreeSpaceGb {
+    param([string]$Path)
+    try {
+        $full = [System.IO.Path]::GetFullPath($Path)
+        $root = [System.IO.Path]::GetPathRoot($full)
+        if (-not $root) { return -1 }
+        $drive = New-Object System.IO.DriveInfo($root)
+        return [Math]::Round(($drive.AvailableFreeSpace / 1GB), 1)
+    } catch {
+        return -1
+    }
+}
+
+function Test-LumiEnoughSpace {
+    # An unknown amount (-1) never blocks setup.
+    param([double]$FreeGb, [double]$NeededGb)
+    if ($FreeGb -lt 0) { return $true }
+    return ($FreeGb -ge $NeededGb)
 }
 
 function Get-LumiGemmaProgressText {
@@ -283,17 +309,28 @@ function Stop-OllamaGracefully {
 }
 
 function Start-OllamaBackend {
+    # Ollama for Windows has no "ollama app" command. The tray app is its own program
+    # ("ollama app.exe") next to ollama.exe; "ollama serve" is the fallback. Both inherit
+    # this process's OLLAMA_ORIGINS.
     param([string]$ExePath)
     [void](Stop-OllamaGracefully -ExePath $ExePath)
-    $backend = Start-Process -FilePath $ExePath -ArgumentList @('app') -PassThru -WindowStyle Hidden
+    $dir = Split-Path -Parent $ExePath
+    $trayApp = Join-Path $dir 'ollama app.exe'
+    if (Test-Path -LiteralPath $trayApp) {
+        Write-LumiLog 'starting the Ollama tray app'
+        $backend = Start-Process -FilePath $trayApp -ArgumentList @('--hide', '--fast-startup') -PassThru -WindowStyle Hidden
+    } else {
+        Write-LumiLog 'starting ollama serve'
+        $backend = Start-Process -FilePath $ExePath -ArgumentList @('serve') -PassThru -WindowStyle Hidden
+    }
     return [int]$backend.Id
 }
 
 function Test-OllamaCorsAllowed {
-    param([string]$BaseUrl)
+    param([string]$BaseUrl, [int]$TimeoutSeconds = 8)
     if (-not $BaseUrl) { $BaseUrl = 'http://127.0.0.1:11434' }
     $url = $BaseUrl.TrimEnd('/') + '/api/version'
-    $deadline = (Get-Date).AddSeconds(8)
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
         $response = $null
         try {
@@ -306,6 +343,19 @@ function Test-OllamaCorsAllowed {
             $allow = [string]$response.Headers['Access-Control-Allow-Origin']
             Write-LumiLog ('cors ' + $allow)
             if ($allow -eq 'moz-extension://test' -or $allow -eq '*') { return $true }
+            # The server answered but without our origin: it kept an older environment.
+            Write-LumiLog 'cors closed on a running server'
+            return $false
+        } catch [System.Net.WebException] {
+            # A server that refuses the origin answers 403. Waiting longer will not change that.
+            $failed = $_.Exception.Response
+            if ($failed -and [int]$failed.StatusCode -eq 403) {
+                Write-LumiLog 'cors refused (403)'
+                $failed.Close()
+                return $false
+            }
+            Send-LumiUiPulse
+            Start-Sleep -Milliseconds 250
         } catch {
             Send-LumiUiPulse
             Start-Sleep -Milliseconds 250

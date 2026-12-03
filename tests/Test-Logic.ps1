@@ -9,6 +9,7 @@ $lib = Join-Path $repo 'src\installer\lib'
 . (Join-Path $lib 'Origins.ps1')
 . (Join-Path $lib 'NativeHost.ps1')
 . (Join-Path $lib 'Ollama.ps1')
+. (Join-Path $lib 'Addon.ps1')
 
 function Assert-True {
     param($Condition, [string]$Message)
@@ -157,5 +158,40 @@ Assert-True (-not $installerText.Contains('HKLM:')) 'Installer writes machine-wi
 $originText = [System.IO.File]::ReadAllText((Join-Path $lib 'Origins.ps1'))
 Assert-True ($originText.Contains("'User'")) 'Origin is not saved for the current user.'
 Assert-True (-not $originText.Contains("'Machine'")) 'Origin is saved for the whole computer.'
+
+# Real Ollama for Windows has no "ollama app" command; the tray app is its own exe.
+$ollamaSource = [System.IO.File]::ReadAllText((Join-Path $lib 'Ollama.ps1'))
+Assert-True (-not $ollamaSource.Contains("@('app')")) 'Setup still runs a command Ollama does not have.'
+Assert-True ($ollamaSource.Contains("'ollama app.exe'")) 'The Ollama tray app is not started directly.'
+Assert-True ([int]$product.minFirefoxMajor -ge 142) 'The Firefox minimum is lower than the add-on needs.'
+Assert-True ($product.extensionId -eq 'firefox-ctl@gabriel.local') 'The add-on id is wrong.'
+$idList = [System.IO.File]::ReadAllText((Join-Path $repo 'share\extension-ids.json')) | ConvertFrom-Json
+Assert-True (@($idList.ids) -contains 'firefox-ctl@gabriel.local') 'The helper does not allow the add-on.'
+
+Assert-True ((Get-LumiOllamaProgressText -Bytes 0 -Dot 0) -eq 'Downloading Ollama.') 'Start of Ollama progress changed.'
+$progressText = Get-LumiOllamaProgressText -Bytes (500MB) -Dot 1 -Total (1000MB)
+Assert-True ($progressText -eq 'Downloading Ollama... 50% (500 of 1000 MB)') ('Ollama percent text is wrong: ' + $progressText)
+Assert-True ((Get-LumiOllamaProgressText -Bytes (5MB) -Dot 1 -Total -1) -eq 'Downloading Ollama... 5 MB') 'Ollama progress without a total is wrong.'
+Assert-True (Test-LumiEnoughSpace -FreeGb 12 -NeededGb 9) 'Enough space was refused.'
+Assert-True (-not (Test-LumiEnoughSpace -FreeGb 3 -NeededGb 9)) 'Too little space was accepted.'
+Assert-True (Test-LumiEnoughSpace -FreeGb -1 -NeededGb 9) 'An unknown amount of space blocked setup.'
+
+function New-FakeRelease($draft, $pre, $names) {
+    $assets = @()
+    foreach ($n in $names) { $assets += [pscustomobject]@{ name = $n; browser_download_url = ('https://example.invalid/' + $n) } }
+    return [pscustomobject]@{ draft = $draft; prerelease = $pre; assets = $assets }
+}
+$releases = @(
+    (New-FakeRelease $false $false @('Install-Lumi-windows.zip', 'lumi-focus-1.9.2.1-signed.xpi')),
+    (New-FakeRelease $false $false @('lumi-focus-2.0.1-signed.xpi', 'lumi-focus-2.0.1-unsigned.xpi')),
+    (New-FakeRelease $true $false @('lumi-focus-9.9.9-signed.xpi')),
+    (New-FakeRelease $false $true @('lumi-focus-8.8.8-signed.xpi'))
+)
+$pick = Select-LumiXpiAsset -Releases $releases
+Assert-True ($pick.Name -eq 'lumi-focus-2.0.1-signed.xpi') ('Wrong add-on picked: ' + $pick.Name)
+$onlyOld = Select-LumiXpiAsset -Releases @((New-FakeRelease $false $false @('Install-Lumi-windows.zip', 'lumi-focus-1.9.2.1-signed.xpi')))
+Assert-True ($onlyOld.Version -eq [version]'1.9.2.1') 'Single add-on was not picked.'
+Assert-True ($null -eq (Select-LumiXpiAsset -Releases @((New-FakeRelease $false $false @('Install-Lumi-windows.zip'))))) 'An add-on appeared from nowhere.'
+Assert-True ($null -eq (Select-LumiXpiAsset -Releases @())) 'An empty release list picked an add-on.'
 
 Write-Output 'Logic checks passed.'

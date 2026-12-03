@@ -6,19 +6,29 @@ It is meant for someone who does not have developer tools installed. It does not
 
 ## For testers
 
-1. Unzip the folder.
-2. Double-click **Install Lumi**.
-3. Read the short note and choose **Continue**.
-4. Wait. The window names each step. Longer program output is saved in the Lumi folder, not shown on screen.
-5. When you see a blue Lumi and **Close this tab and let's get started!**, close the window and open Firefox.
+1. Right-click the zip and choose **Extract All**. Opening the file from inside the zip will not work.
+2. Open the new folder and double-click **Install Lumi**.
+3. Windows may say it does not recognize the app. That is expected: Lumi is not signed yet. Choose **More info**, then **Run anyway**. If you see "Do you want to run this file?", choose **Run**.
+4. Read the short note and choose **Continue**.
+5. Wait. The window names each step. Longer program output is saved in the Lumi folder, not shown on screen. Ollama is a download of about 1.8 GB and Gemma about 3 GB.
+6. When Firefox asks to add **Lumi Focus**, choose **Add**.
+7. When you see a blue Lumi and **Close this tab and let's get started!**, close the window and open Firefox.
 
-The download is large. Thorough mode keeps a model on this computer and needs a few gigabytes of free space.
+You need about 10 GB of free space. Windows 10 or 11 with Firefox 142 or newer. A recent NVIDIA graphics card makes Thorough mode faster, but it is not required.
 
-If Firefox is missing or too old, setup still finishes and tells you what to do next. Install Firefox 115 or newer, add the Lumi Focus add-on, then run setup again so they can connect.
+If Firefox is missing or too old, setup still finishes and tells you what to do next. Install or update Firefox, then open **Lumi Setup** from the Start menu so Lumi can add itself.
+
+Setup picks the newest signed Lumi Focus add-on from the [Lumi releases page](https://github.com/Glaferg/lumi-blocker/releases) and opens it in Firefox. Firefox always asks before adding it. If setup cannot do that, download the `.xpi` there and open it in Firefox.
+
+### Windows warnings
+
+- **SmartScreen, "Windows protected your PC":** choose **More info**, then **Run anyway**. The warning appears because Lumi is not signed with a paid certificate yet.
+- **Windows Security (Defender):** it can occasionally flag a small unsigned helper such as `LumiHelper.exe`. If it does, open Windows Security, then Protection history, and choose Allow, then run setup again.
+- **PowerShell:** setup starts PowerShell with its own settings, so you do not need to change any execution policy.
 
 To bring back the last tab Lumi closed, press **Ctrl+Alt+S**. Firefox can also bring it back with **Ctrl+Shift+T**. If Ctrl+Alt+S does nothing, the note in the Lumi folder explains how to set it in Firefox. On some versions that shortcut belongs to the Debugger while developer tools are open.
 
-To remove Lumi, open the Start menu and choose **Remove Lumi**. That removes Lumi's files and its Firefox registration. Ollama stays, because you might use it for something else. Setup can remove that too if you run it with `-Uninstall -RemoveOllama`.
+To remove Lumi, open the Start menu and choose **Remove Lumi**. That removes Lumi's files and its Firefox registration. Ollama stays, because you might use it for something else. **Remove Lumi and Ollama** also removes Ollama, but only if Lumi installed it. Then remove the Lumi Focus add-on in Firefox (`about:addons`).
 
 Running setup again is safe. It keeps choices you already made and does not download the model a second time.
 
@@ -28,6 +38,7 @@ Running setup again is safe. It keeps choices you already made and does not down
 - A Firefox helper registration for this user only (`lumi_focus`)
 - The user setting `OLLAMA_ORIGINS`, with `moz-extension://*` added so the Firefox add-on can reach Ollama. Without that, Thorough mode quietly uses Balanced instead
 - Ollama for this user, if it is not already installed, and the Gemma model `gemma3:4b`
+- The newest signed Lumi Focus add-on, offered to Firefox for you to accept
 
 Nothing is sent to Lumi. Page titles are not written to the helper log.
 
