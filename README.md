@@ -10,7 +10,7 @@ It is meant for someone who does not have developer tools installed. It does not
 2. Open the new folder and double-click **Install Lumi**.
 3. Windows may say it does not recognize the app. That is expected: Lumi is not signed yet. Choose **More info**, then **Run anyway**. If you see "Do you want to run this file?", choose **Run**.
 4. Read the short note and choose **Continue**.
-5. Wait. The window names each step. Longer program output is saved in the Lumi folder, not shown on screen. Ollama is a download of about 1.8 GB and Gemma about 3 GB.
+5. Wait. The window names each step. Longer program output is saved in the Lumi folder, not shown on screen. Ollama is a download of about 1.9 GB and Gemma about 3 GB.
 6. When Firefox asks to add **Lumi Focus**, choose **Add**.
 7. When you see a blue Lumi and **Close this tab and let's get started!**, close the window and open Firefox.
 
