@@ -85,6 +85,15 @@ function Uninstall-LumiProduct {
             # Quit Ollama first so its files are not in use, then use Ollama's own uninstaller
             # (it also clears the Start menu entry and PATH). Fall back to deleting the folder.
             $ollamaExe = Join-Path $ollamaDir 'ollama.exe'
+            # Drop only the model Lumi downloaded, not anything else the user pulled.
+            if ((Test-Path -LiteralPath $ollamaExe) -and $state.ContainsKey('model') -and $state['model']) {
+                try {
+                    $code = Invoke-LoggedProcess -FilePath $ollamaExe -ArgumentList @('rm', [string]$state['model'])
+                    Write-LumiLog ('model removed ' + $code)
+                } catch {
+                    Write-LumiLog 'model removal skipped'
+                }
+            }
             [void](Stop-OllamaGracefully -ExePath $ollamaExe)
             $ollamaUninstaller = Join-Path $ollamaDir 'unins000.exe'
             if (Test-Path -LiteralPath $ollamaUninstaller) {
