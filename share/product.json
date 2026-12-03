@@ -5,7 +5,7 @@
   "nativeHostName": "lumi_focus",
   "installFolderName": "Lumi",
   "model": "gemma3:4b",
-  "ollamaSetupUrl": "https://github.com/ollama/ollama/releases/download/v0.40.17/OllamaSetup.exe",
+  "ollamaSetupUrl": "https://github.com/ollama/ollama/releases/download/v0.40.19/OllamaSetup.exe",
   "ollamaOrigin": "moz-extension://*",
   "ollamaBaseUrl": "http://127.0.0.1:11434",
   "minFirefoxMajor": 142,
