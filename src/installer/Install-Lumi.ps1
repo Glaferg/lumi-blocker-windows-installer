@@ -440,7 +440,7 @@ function Invoke-LumiSetup {
         $state['addonStatus'] = 'skipped'
         if (-not $Silent -and $firefox.Status -eq 'ok' -and $product.addonReleasesApi) {
             Update-LumiStepDetail -Detail $messages.StepAddon
-            $addon = Add-LumiAddonToFirefox -ApiUrl ([string]$product.addonReleasesApi) -FirefoxPath ([string]$firefox.Path) -CacheDir (Join-Path $InstallRoot 'cache') -ProfileRoot $profileRoot -AddonId ([string]$product.extensionId)
+            $addon = Add-LumiAddonToFirefox -ApiUrl ([string]$product.addonReleasesApi) -Repo ([string]$product.addonRepo) -FirefoxPath ([string]$firefox.Path) -CacheDir (Join-Path $InstallRoot 'cache') -ProfileRoot $profileRoot -AddonId ([string]$product.extensionId)
             $state['addonStatus'] = [string]$addon.Status
             Write-LumiLog ('addon ' + $addon.Status + ' ' + $addon.Version + ' ' + $addon.Note)
             if (@('none', 'failed', 'unsigned') -contains $addon.Status) { $warnings.Add($messages.AddonFailed) }

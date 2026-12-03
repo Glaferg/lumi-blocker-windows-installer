@@ -30,5 +30,6 @@
   "extensionId": "firefox-ctl@gabriel.local",
   "addonReleasesApi": "https://api.github.com/repos/Glaferg/lumi-blocker/releases?per_page=15",
   "minFreeGbForOllama": 9,
-  "minFreeGbForModel": 5
+  "minFreeGbForModel": 5,
+  "addonRepo": "Glaferg/lumi-blocker"
 }

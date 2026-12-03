@@ -52,6 +52,36 @@ function Get-LumiReleaseList {
     return @($text | ConvertFrom-Json)
 }
 
+function Get-LumiReleaseListFromWeb {
+    # Fallback when the GitHub API refuses (it limits shared networks). Reads the public
+    # latest-release page instead and returns the same shape as the API list.
+    param([string]$Repo)
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    } catch {}
+    $request = [System.Net.WebRequest]::Create('https://github.com/' + $Repo + '/releases/latest')
+    $request.Timeout = 20000
+    $request.UserAgent = 'LumiSetup'
+    $response = $request.GetResponse()
+    try { $final = [string]$response.ResponseUri.AbsoluteUri } finally { $response.Close() }
+    if ($final -notmatch '/releases/tag/([^/?#]+)') { return @() }
+    $tag = $Matches[1]
+    $client = New-Object System.Net.WebClient
+    try {
+        $client.Headers.Add('User-Agent', 'LumiSetup')
+        $html = $client.DownloadString('https://github.com/' + $Repo + '/releases/expanded_assets/' + $tag)
+    } finally {
+        $client.Dispose()
+    }
+    $assets = @()
+    foreach ($m in [regex]::Matches($html, 'href="(/[^"]+/releases/download/[^"]+\.xpi)"')) {
+        $path = $m.Groups[1].Value
+        $name = [System.Uri]::UnescapeDataString(($path -split '/')[-1])
+        $assets += [pscustomobject]@{ name = $name; browser_download_url = ('https://github.com' + $path) }
+    }
+    return @([pscustomobject]@{ draft = $false; prerelease = $false; assets = $assets })
+}
+
 function Test-LumiXpiLooksSigned {
     # A signed add-on carries Mozilla's signature file. Firefox release builds refuse the rest.
     param([string]$Path)
@@ -90,6 +120,7 @@ function Add-LumiAddonToFirefox {
     # Best effort: never throws. Returns a short status word for the log and a note for the user.
     param(
         [string]$ApiUrl,
+        [string]$Repo,
         [string]$FirefoxPath,
         [string]$CacheDir,
         [string]$ProfileRoot,
@@ -97,8 +128,15 @@ function Add-LumiAddonToFirefox {
     )
     $result = @{ Status = 'skipped'; Version = ''; Note = '' }
     try {
-        $releases = Get-LumiReleaseList -ApiUrl $ApiUrl
-        $asset = Select-LumiXpiAsset -Releases $releases
+        $asset = $null
+        try {
+            $asset = Select-LumiXpiAsset -Releases (Get-LumiReleaseList -ApiUrl $ApiUrl)
+        } catch {
+            $result.Note = 'api: ' + $_.Exception.Message
+        }
+        if (-not $asset -and $Repo) {
+            $asset = Select-LumiXpiAsset -Releases (Get-LumiReleaseListFromWeb -Repo $Repo)
+        }
         if (-not $asset) { $result.Status = 'none'; return $result }
         $result.Version = [string]$asset.Version
         $installed = Get-LumiInstalledAddonVersion -ProfileRoot $ProfileRoot -AddonId $AddonId
