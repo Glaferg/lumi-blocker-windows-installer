@@ -377,9 +377,12 @@ function Invoke-LumiSetup {
         Write-LumiLog ('backend ' + $state['backendPid'])
         $cors = Test-OllamaCorsAllowed -BaseUrl ([string]$product.ollamaBaseUrl) -TimeoutSeconds 30
         if (-not $cors) {
-            # Something already running kept the old environment; one more clean restart.
-            Write-LumiLog 'cors not yet allowed; restarting Ollama once more'
-            $state['backendPid'] = Start-OllamaBackend -ExePath $ollamaExe
+            # Either nothing answered (the tray app did not come up) or something already
+            # running kept the old environment. One more clean restart, with the plain server
+            # if nothing answered at all.
+            $serverUp = Test-OllamaServerUp -BaseUrl ([string]$product.ollamaBaseUrl)
+            Write-LumiLog ('cors not yet allowed; server up ' + $serverUp + '; restarting Ollama once more')
+            $state['backendPid'] = Start-OllamaBackend -ExePath $ollamaExe -ForceServe:(-not $serverUp)
             $cors = Test-OllamaCorsAllowed -BaseUrl ([string]$product.ollamaBaseUrl) -TimeoutSeconds 20
         }
         $state['corsAllowed'] = [bool]$cors
@@ -399,6 +402,14 @@ function Invoke-LumiSetup {
             $pullCode = Invoke-OllamaPull -FilePath $ollamaExe -Model $chosenModel -OnProgress {
                 param($progressText)
                 Update-LumiStepDetail -Detail ([string]$progressText)
+            }
+            if ($pullCode -ne 0) {
+                # A dropped connection resumes where it stopped, so one more try usually finishes.
+                Write-LumiLog 'model pull failed; trying once more'
+                $pullCode = Invoke-OllamaPull -FilePath $ollamaExe -Model $chosenModel -OnProgress {
+                    param($progressText)
+                    Update-LumiStepDetail -Detail ([string]$progressText)
+                }
             }
             if ($pullCode -ne 0) {
                 $modelFailed = $true

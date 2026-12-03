@@ -312,11 +312,11 @@ function Start-OllamaBackend {
     # Ollama for Windows has no "ollama app" command. The tray app is its own program
     # ("ollama app.exe") next to ollama.exe; "ollama serve" is the fallback. Both inherit
     # this process's OLLAMA_ORIGINS.
-    param([string]$ExePath)
+    param([string]$ExePath, [switch]$ForceServe)
     [void](Stop-OllamaGracefully -ExePath $ExePath)
     $dir = Split-Path -Parent $ExePath
     $trayApp = Join-Path $dir 'ollama app.exe'
-    if (Test-Path -LiteralPath $trayApp) {
+    if ((Test-Path -LiteralPath $trayApp) -and -not $ForceServe) {
         Write-LumiLog 'starting the Ollama tray app'
         $backend = Start-Process -FilePath $trayApp -ArgumentList @('--hide', '--fast-startup') -PassThru -WindowStyle Hidden
     } else {
@@ -324,6 +324,26 @@ function Start-OllamaBackend {
         $backend = Start-Process -FilePath $ExePath -ArgumentList @('serve') -PassThru -WindowStyle Hidden
     }
     return [int]$backend.Id
+}
+
+function Test-OllamaServerUp {
+    param([string]$BaseUrl)
+    if (-not $BaseUrl) { $BaseUrl = 'http://127.0.0.1:11434' }
+    $response = $null
+    try {
+        $request = [System.Net.WebRequest]::Create($BaseUrl.TrimEnd('/') + '/api/version')
+        $request.Timeout = 2000
+        $request.Proxy = $null
+        $response = $request.GetResponse()
+        return $true
+    } catch [System.Net.WebException] {
+        # Any HTTP answer, even a refusal, means a server is listening.
+        return [bool]$_.Exception.Response
+    } catch {
+        return $false
+    } finally {
+        if ($response) { $response.Close() }
+    }
 }
 
 function Test-OllamaCorsAllowed {
