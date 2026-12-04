@@ -251,7 +251,7 @@ sealed class LumiWindow : Form
         this.BackColor = Color.FromArgb(30, 34, 42);
         this.ForeColor = Color.FromArgb(229, 233, 240);
         this.Font = new Font("Segoe UI", 11f);
-        this.ClientSize = new Size(520, 560);
+        this.ClientSize = new Size(520, 660);
         this.ShowIcon = true;
         try
         {
@@ -360,8 +360,8 @@ sealed class LumiWindow : Form
                 : "Lumi's files and its Firefox registration go away. Ollama stays.";
             primary.Text = "Remove";
             secondary.Text = "Not now";
-            primary.Location = new Point(60, 480);
-            secondary.Location = new Point(280, 480);
+            primary.Location = new Point(60, 580);
+            secondary.Location = new Point(280, 580);
             return;
         }
         if (which == "ready")
@@ -372,7 +372,7 @@ sealed class LumiWindow : Form
             detail.Text = "Press Ctrl+Alt+S to bring back the last tab.";
             primary.Text = "Close";
             secondary.Visible = false;
-            primary.Location = new Point(170, 480);
+            primary.Location = new Point(170, 580);
             return;
         }
         if (which == "removed")
@@ -382,7 +382,7 @@ sealed class LumiWindow : Form
             detail.Text = removeOllama ? "Ollama was removed too, if Lumi had installed it." : "Ollama is still on this computer.";
             primary.Text = "Close";
             secondary.Visible = false;
-            primary.Location = new Point(170, 480);
+            primary.Location = new Point(170, 580);
             return;
         }
         if (which == "error")
@@ -390,19 +390,19 @@ sealed class LumiWindow : Form
             face.Image = resting != null ? resting : active;
             primary.Text = "Close";
             secondary.Visible = false;
-            primary.Location = new Point(170, 480);
+            primary.Location = new Point(170, 580);
             return;
         }
         face.Image = active != null ? active : resting;
         title.Font = new Font("Segoe UI", 11f);
-        title.Location = new Point(36, 200);
-        title.Size = new Size(448, 250);
+        title.Location = new Point(36, 188);
+        title.Size = new Size(448, 360);
         title.Text = ReadConsent();
         detail.Text = "";
         primary.Text = "Continue";
         secondary.Text = "Not now";
-        primary.Location = new Point(60, 480);
-        secondary.Location = new Point(280, 480);
+        primary.Location = new Point(60, 580);
+        secondary.Location = new Point(280, 580);
     }
 
     static string ReadConsent()
