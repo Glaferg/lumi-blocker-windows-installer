@@ -282,9 +282,22 @@ try {
     New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
     $consentShot = Join-Path $shotDir 'exe-consent.png'
     $removeShot = Join-Path $shotDir 'exe-remove.png'
+    function Start-LumiExe {
+        param([string]$File, [string]$Arguments)
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $File
+        $psi.Arguments = $Arguments
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        return [System.Diagnostics.Process]::Start($psi)
+    }
     function Invoke-LumiSetupDraw {
         param([string]$Which, [string]$Path)
-        $proc = Start-Process -FilePath $setupExe -ArgumentList @('/draw', $Which, $Path) -Wait -PassThru -WindowStyle Hidden
+        $proc = Start-LumiExe -File $setupExe -Arguments ('/draw ' + $Which + ' "' + $Path + '"')
+        if (-not $proc.WaitForExit(20000)) {
+            try { $proc.Kill() } catch {}
+            throw ('The ' + $Which + ' window did not draw in time.')
+        }
         if ($proc.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $Path)) {
             $err = ''
             if (Test-Path -LiteralPath ($Path + '.err')) { $err = [System.IO.File]::ReadAllText($Path + '.err') }
@@ -311,19 +324,19 @@ try {
     $zone = "[ZoneTransfer]`r`nZoneId=3`r`n"
     Set-Content -LiteralPath $setupExe -Stream Zone.Identifier -Value $zone -Encoding ascii
     $zonedShot = Join-Path $shotDir 'exe-zoned.png'
-    $zoned = Start-Process -FilePath $setupExe -ArgumentList @('/draw', 'consent', $zonedShot) -PassThru
+    $zoned = Start-LumiExe -File $setupExe -Arguments ('/draw consent "' + $zonedShot + '"')
     if (-not $zoned.WaitForExit(20000)) {
-        try { Stop-Process -Id $zoned.Id -Force } catch {}
-        throw 'The downloaded installer did not open. A security prompt may be waiting.'
+        try { $zoned.Kill() } catch {}
+        throw 'The downloaded installer did not open.'
     }
     Assert-True ($zoned.ExitCode -eq 0 -and (Test-Path -LiteralPath $zonedShot)) 'The downloaded installer did not draw.'
     $ready = Join-Path $work 'once.ready'
-    $hold = Start-Process -FilePath $setupExe -ArgumentList @('/hold', $ready) -PassThru
+    $hold = Start-LumiExe -File $setupExe -Arguments ('/hold "' + $ready + '"')
     $deadline = (Get-Date).AddSeconds(20)
     while (-not (Test-Path -LiteralPath $ready) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
     Assert-True (Test-Path -LiteralPath $ready) 'The first double-click did not open a window.'
     $ready2 = Join-Path $work 'once-second.ready'
-    $second = Start-Process -FilePath $setupExe -ArgumentList @('/hold', $ready2) -PassThru
+    $second = Start-LumiExe -File $setupExe -Arguments ('/hold "' + $ready2 + '"')
     if (-not $second.WaitForExit(15000)) {
         try { Stop-Process -Id $second.Id -Force } catch {}
         throw 'A second double-click stayed open.'

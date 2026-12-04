@@ -30,18 +30,32 @@ function Set-UserOllamaOrigins {
 }
 
 function Send-UserEnvironmentNotice {
-    # SMTO_ABORTIFHUNG is 2. The call waits at most 300 ms.
+    # SMTO_ABORTIFHUNG is 2. The call waits at most 300 ms, on a side thread
+    # that setup abandons after one second, so a stuck window cannot stall it.
     if (-not ('LumiNative.EnvironmentNotice' -as [type])) {
         Add-Type -Namespace LumiNative -Name EnvironmentNotice -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
 public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint Msg, System.UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out System.UIntPtr lpdwResult);
 '@
     }
-    $noticeResult = [UIntPtr]::Zero
-    try {
+    $work = [powershell]::Create()
+    [void]$work.AddScript({
+        $noticeResult = [UIntPtr]::Zero
         [LumiNative.EnvironmentNotice]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'Environment', 2, 300, [ref]$noticeResult) | Out-Null
+    })
+    $handle = $null
+    try {
+        $handle = $work.BeginInvoke()
+        if (-not $handle.AsyncWaitHandle.WaitOne(1000)) {
+            try { $work.Stop() } catch {}
+            Write-LumiLog 'environment notice stopped'
+            return
+        }
+        try { $work.EndInvoke($handle) } catch {}
         Write-LumiLog 'environment notice sent'
     } catch {
         Write-LumiLog 'environment notice skipped'
+    } finally {
+        try { $work.Dispose() } catch {}
     }
 }

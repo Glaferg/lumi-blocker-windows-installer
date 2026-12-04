@@ -6,6 +6,22 @@ function Assert-True {
     if (-not $Condition) { throw $Message }
 }
 
+function Write-RealStep {
+    param([string]$Message)
+    Write-Host $Message
+    [Console]::Out.Flush()
+}
+
+function Start-LumiExe {
+    param([string]$File, [string]$Arguments)
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $File
+    $psi.Arguments = $Arguments
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    return [System.Diagnostics.Process]::Start($psi)
+}
+
 function Wait-LumiProgram {
     param($Process, [int]$Seconds, [string]$LogPath, [string]$Label)
     $deadline = (Get-Date).AddSeconds($Seconds)
@@ -13,15 +29,17 @@ function Wait-LumiProgram {
         Start-Sleep -Seconds 2
         if ($LogPath -and (Test-Path -LiteralPath $LogPath)) {
             $tail = @(Get-Content -LiteralPath $LogPath -Tail 2 -ErrorAction SilentlyContinue)
-            if ($tail.Count -gt 0) { Write-Output ($Label + ' ' + ($tail -join ' | ')) }
+            if ($tail.Count -gt 0) { Write-RealStep ($Label + ' ' + ($tail -join ' | ')) }
         }
     }
     if (-not $Process.HasExited) {
-        try { Stop-Process -Id $Process.Id -Force } catch {}
+        try { $Process.Kill() } catch {}
         throw ($Label + ' did not finish.')
     }
     return $Process.ExitCode
 }
+
+Write-RealStep 'Real Ollama test started.'
 
 $installExe = Join-Path $repo 'dist\Install-Lumi.exe'
 $removeExe = Join-Path $repo 'dist\Uninstall-Lumi.exe'
@@ -32,7 +50,8 @@ $shotDir = Join-Path $repo 'tests\out\real-screens'
 New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
 foreach ($which in @('consent', 'progress', 'complete', 'ready', 'remove', 'removed', 'error')) {
     $path = Join-Path $shotDir ($which + '.png')
-    $draw = Start-Process -FilePath $installExe -ArgumentList @('/draw', $which, $path) -PassThru
+    Write-RealStep ('Drawing ' + $which)
+    $draw = Start-LumiExe -File $installExe -Arguments ('/draw ' + $which + ' "' + $path + '"')
     $code = Wait-LumiProgram -Process $draw -Seconds 30 -LogPath '' -Label ('draw ' + $which)
     Assert-True ($code -eq 0 -and (Test-Path -LiteralPath $path) -and ((Get-Item -LiteralPath $path).Length -gt 1500)) ('Missing screen ' + $which)
 }
@@ -46,7 +65,8 @@ Assert-True ($marked -match 'ZoneId=3') 'The installer was not marked as a downl
 $work = Join-Path $env:TEMP ('lumi-real-' + [Guid]::NewGuid().ToString('n'))
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 $ready = Join-Path $work 'once.ready'
-$hold = Start-Process -FilePath $installExe -ArgumentList @('/hold', $ready) -PassThru
+Write-RealStep 'Checking that a second launch does not open another window.'
+$hold = Start-LumiExe -File $installExe -Arguments ('/hold "' + $ready + '"')
 $opened = $false
 $deadline = (Get-Date).AddSeconds(25)
 while (-not (Test-Path -LiteralPath $ready) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
@@ -54,7 +74,7 @@ $opened = Test-Path -LiteralPath $ready
 try {
     Assert-True $opened 'The first double-click did not open a window.'
     $secondReady = Join-Path $work 'second.ready'
-    $second = Start-Process -FilePath $installExe -ArgumentList @('/hold', $secondReady) -PassThru
+    $second = Start-LumiExe -File $installExe -Arguments ('/hold "' + $secondReady + '"')
     $secondCode = Wait-LumiProgram -Process $second -Seconds 20 -LogPath '' -Label 'second launch'
     Assert-True ($secondCode -eq 2) ('A second double-click stayed open. exit=' + $secondCode)
     Assert-True (-not (Test-Path -LiteralPath $secondReady)) 'A second double-click opened another window.'
@@ -67,7 +87,7 @@ try {
 
 $driveName = $env:SystemDrive.TrimEnd('\').TrimEnd(':')
 $freeGb = [math]::Round(((Get-PSDrive -Name $driveName).Free / 1GB), 1)
-Write-Output ('Free disk ' + $freeGb + ' GB')
+Write-RealStep ('Free disk ' + $freeGb + ' GB')
 Assert-True ($freeGb -ge 20) ('Not enough free disk for Ollama and Gemma. ' + $freeGb + ' GB free.')
 
 $root = Join-Path $work 'Lumi'
@@ -80,7 +100,8 @@ $savedHost = $null
 if (Test-Path -LiteralPath $hostKey) { $savedHost = (Get-Item -LiteralPath $hostKey).GetValue('') }
 $installed = $false
 try {
-    $setup = Start-Process -FilePath $installExe -ArgumentList @('/silent', '-InstallRoot', $root) -PassThru
+    Write-RealStep 'Installing Ollama and Gemma.'
+    $setup = Start-LumiExe -File $installExe -Arguments ('/silent -InstallRoot "' + $root + '"')
     $log = Join-Path $root 'logs\install.log'
     $setupCode = Wait-LumiProgram -Process $setup -Seconds 5400 -LogPath $log -Label 'setup'
     $logText = ''
@@ -101,13 +122,28 @@ try {
     Assert-True (Test-Path -LiteralPath $manifest.path) 'The helper program is missing.'
     $ollama = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama.exe'
     Assert-True (Test-Path -LiteralPath $ollama) 'Ollama was not installed.'
-    $listed = & $ollama list 2>&1 | Out-String
+    $listPsi = New-Object System.Diagnostics.ProcessStartInfo
+    $listPsi.FileName = $ollama
+    $listPsi.Arguments = 'list'
+    $listPsi.UseShellExecute = $false
+    $listPsi.RedirectStandardOutput = $true
+    $listPsi.RedirectStandardError = $true
+    $listPsi.CreateNoWindow = $true
+    $listProc = [System.Diagnostics.Process]::Start($listPsi)
+    $listOut = $listProc.StandardOutput.ReadToEndAsync()
+    $listErr = $listProc.StandardError.ReadToEndAsync()
+    if (-not $listProc.WaitForExit(60000)) {
+        try { $listProc.Kill() } catch {}
+        throw 'Asking Ollama which models are installed did not finish.'
+    }
+    $listed = $listOut.Result + $listErr.Result
     Assert-True ($listed -match 'gemma3:4b') ('Gemma is not installed. ' + $listed)
     Assert-True ($logText.Contains('api/show')) 'Setup did not check that Lumi can talk to Gemma.'
     Assert-True ($logText -notmatch 'model show failed') 'Gemma did not answer.'
     Assert-True (Test-Path -LiteralPath $sentinel) 'A document was removed.'
 
-    $remove = Start-Process -FilePath $removeExe -ArgumentList @('/silent', '/remove-ollama', '-InstallRoot', $root) -PassThru
+    Write-RealStep 'Removing Lumi and Ollama.'
+    $remove = Start-LumiExe -File $removeExe -Arguments ('/silent /remove-ollama -InstallRoot "' + $root + '"')
     $removeLog = Join-Path $root 'logs\uninstall.log'
     $removeCode = Wait-LumiProgram -Process $remove -Seconds 600 -LogPath $removeLog -Label 'remove'
     Assert-True ($removeCode -eq 0) ('Remove failed with exit ' + $removeCode)
@@ -119,12 +155,12 @@ try {
     if ([string]::IsNullOrEmpty($savedOrigins)) { Assert-True ([string]::IsNullOrEmpty($after)) 'The Firefox permission was not cleared.' }
     else { Assert-True ($after -eq $savedOrigins) 'The previous Firefox permission was not restored.' }
     Assert-True (Test-Path -LiteralPath $sentinel) 'A document was removed.'
-    Write-Output 'Real Ollama checks passed.'
+    Write-RealStep 'Real Ollama checks passed.'
 } finally {
     Remove-Item -LiteralPath $sentinel -Force -ErrorAction SilentlyContinue
     if ($installed) {
         try {
-            $cleanup = Start-Process -FilePath $removeExe -ArgumentList @('/silent', '/remove-ollama', '-InstallRoot', $root) -PassThru
+            $cleanup = Start-LumiExe -File $removeExe -Arguments ('/silent /remove-ollama -InstallRoot "' + $root + '"')
             [void]$cleanup.WaitForExit(600000)
         } catch {}
     }
