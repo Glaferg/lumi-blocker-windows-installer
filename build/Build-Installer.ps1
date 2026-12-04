@@ -41,6 +41,7 @@ $cscArgs = @(
     ('/resource:' + (Join-Path $repo 'share\brand\resting-128.png') + ',Lumi.Resting'),
     ('/resource:' + (Join-Path $repo 'share\brand\happy-128.png') + ',Lumi.Happy'),
     ('/resource:' + (Join-Path $repo 'share\brand\active-128.png') + ',Lumi.Active'),
+    ('/resource:' + (Join-Path $repo 'share\brand\lumi.ico') + ',Lumi.Icon'),
     ('/resource:' + (Join-Path $repo 'share\consent.txt') + ',Lumi.Consent'),
     (Join-Path $repo 'src\setup\LumiSetup.cs')
 )

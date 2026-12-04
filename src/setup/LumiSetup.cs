@@ -65,8 +65,11 @@ static class LumiSetup
                 using (LumiWindow window = new LumiWindow(drawWhich == "remove", false))
                 {
                     window.ShowScreen(drawWhich);
-                    window.CreateControl();
-                    window.PerformLayout();
+                    window.StartPosition = FormStartPosition.Manual;
+                    window.Location = new Point(-2400, -2400);
+                    window.Show();
+                    Application.DoEvents();
+                    window.Refresh();
                     int width = window.ClientSize.Width;
                     int height = window.ClientSize.Height;
                     using (Bitmap bmp = new Bitmap(width, height))
@@ -76,6 +79,7 @@ static class LumiSetup
                         if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
                         bmp.Save(drawPath, System.Drawing.Imaging.ImageFormat.Png);
                     }
+                    window.Close();
                 }
                 return 0;
             }
@@ -251,9 +255,14 @@ sealed class LumiWindow : Form
         this.ShowIcon = true;
         try
         {
-            using (Bitmap iconBmp = LoadBitmap("Lumi.Resting"))
+            Stream iconSource = Assembly.GetExecutingAssembly().GetManifestResourceStream("Lumi.Icon");
+            if (iconSource != null)
             {
-                if (iconBmp != null) this.Icon = Icon.FromHandle(iconBmp.GetHicon());
+                MemoryStream kept = new MemoryStream();
+                iconSource.CopyTo(kept);
+                iconSource.Dispose();
+                kept.Position = 0;
+                this.Icon = new Icon(kept);
             }
         }
         catch (Exception) { }

@@ -224,6 +224,31 @@ function Assert-GentleBitmap {
     }
 }
 
+function Assert-LumiBlue {
+    param([string]$Path)
+    Add-Type -AssemblyName System.Drawing
+    $bmp = [System.Drawing.Bitmap]::FromFile($Path)
+    try {
+        $found = $false
+        for ($y = 0; $y -lt $bmp.Height; $y += 2) {
+            for ($x = 0; $x -lt $bmp.Width; $x += 2) {
+                $color = $bmp.GetPixel($x, $y)
+                $nearRed = [Math]::Abs($color.R - 106) -le 24
+                $nearGreen = [Math]::Abs($color.G - 140) -le 24
+                $nearBlue = [Math]::Abs($color.B - 175) -le 24
+                if ($nearRed -and $nearGreen -and $nearBlue) {
+                    $found = $true
+                    break
+                }
+            }
+            if ($found) { break }
+        }
+        if (-not $found) { throw ('Lumi icon was not drawn in ' + $Path) }
+    } finally {
+        $bmp.Dispose()
+    }
+}
+
 function Assert-Pixel {
     param([string]$Path, [int]$X, [int]$Y, [int]$Red, [int]$Green, [int]$Blue, [string]$Message)
     Add-Type -AssemblyName System.Drawing
@@ -266,10 +291,10 @@ try {
     }
     Invoke-LumiSetupDraw -Which 'consent' -Path $consentShot
     Invoke-LumiSetupDraw -Which 'remove' -Path $removeShot
-    Assert-Pixel -Path $consentShot -X 40 -Y 120 -Red 30 -Green 34 -Blue 42 -Message 'Setup window background'
-    Assert-Pixel -Path $removeShot -X 40 -Y 120 -Red 30 -Green 34 -Blue 42 -Message 'Remove window background'
-    Assert-GentleBitmap -Path $consentShot
-    Assert-GentleBitmap -Path $removeShot
+    Assert-Pixel -Path $consentShot -X 30 -Y 220 -Red 30 -Green 34 -Blue 42 -Message 'Setup window background'
+    Assert-Pixel -Path $removeShot -X 30 -Y 220 -Red 30 -Green 34 -Blue 42 -Message 'Remove window background'
+    Assert-LumiBlue -Path $consentShot
+    Assert-LumiBlue -Path $removeShot
     $fakeDir = Join-Path $work 'fakes'
     New-Item -ItemType Directory -Force -Path $fakeDir | Out-Null
     $fakeSetup = Join-Path $fakeDir 'OllamaSetup.exe'
