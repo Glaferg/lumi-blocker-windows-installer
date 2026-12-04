@@ -621,9 +621,9 @@ sealed class LumiWindow : Form
             {
                 if (dashed != null) face.Image = dashed;
                 title.Text = uninstall ? "Removing Lumi" : "Getting ready";
-                string line = two;
-                if (three.Length > 0) line = (two.Length > 0 ? two + "\n" : "") + three;
-                if (line.Length > 0) detail.Text = line;
+                string note = two;
+                if (three.Length > 0) note = (two.Length > 0 ? two + "\n" : "") + three;
+                if (note.Length > 0) detail.Text = note;
                 int percent = FindPercent(three);
                 if (percent >= 0)
                 {
