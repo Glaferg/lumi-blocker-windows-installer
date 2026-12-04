@@ -240,6 +240,7 @@ sealed class LumiWindow : Form
 
     public string InstallRoot = "";
     public int ExitCode { get { return exitCode; } }
+    protected override bool ShowFocusCues { get { return false; } }
 
     public LumiWindow(bool uninstall, bool removeOllama)
     {
@@ -343,6 +344,10 @@ sealed class LumiWindow : Form
         button.Font = new Font("Segoe UI", 14f);
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 0;
+        button.FlatAppearance.BorderColor = Color.FromArgb(30, 34, 42);
+        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(30, 34, 42);
+        button.FlatAppearance.MouseDownBackColor = Color.FromArgb(42, 48, 58);
+        button.UseVisualStyleBackColor = false;
         button.BackColor = Color.FromArgb(30, 34, 42);
         button.ForeColor = filled ? Color.FromArgb(229, 233, 240) : Color.FromArgb(153, 157, 165);
         button.Size = new Size(280, 36);
