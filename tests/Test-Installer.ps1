@@ -255,18 +255,17 @@ try {
     New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
     $consentShot = Join-Path $shotDir 'exe-consent.png'
     $removeShot = Join-Path $shotDir 'exe-remove.png'
-    & $setupExe /draw consent $consentShot
-    if ($LASTEXITCODE -ne 0) {
-        $err = ''
-        if (Test-Path -LiteralPath ($consentShot + '.err')) { $err = [System.IO.File]::ReadAllText($consentShot + '.err') }
-        throw ('The setup window did not draw. ' + $err)
+    function Invoke-LumiSetupDraw {
+        param([string]$Which, [string]$Path)
+        $proc = Start-Process -FilePath $setupExe -ArgumentList @('/draw', $Which, $Path) -Wait -PassThru -WindowStyle Hidden
+        if ($proc.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $Path)) {
+            $err = ''
+            if (Test-Path -LiteralPath ($Path + '.err')) { $err = [System.IO.File]::ReadAllText($Path + '.err') }
+            throw ('The ' + $Which + ' window did not draw. exit=' + $proc.ExitCode + ' ' + $err)
+        }
     }
-    & $setupExe /draw remove $removeShot
-    if ($LASTEXITCODE -ne 0) {
-        $err = ''
-        if (Test-Path -LiteralPath ($removeShot + '.err')) { $err = [System.IO.File]::ReadAllText($removeShot + '.err') }
-        throw ('The remove window did not draw. ' + $err)
-    }
+    Invoke-LumiSetupDraw -Which 'consent' -Path $consentShot
+    Invoke-LumiSetupDraw -Which 'remove' -Path $removeShot
     Assert-Pixel -Path $consentShot -X 40 -Y 120 -Red 30 -Green 34 -Blue 42 -Message 'Setup window background'
     Assert-Pixel -Path $removeShot -X 40 -Y 120 -Red 30 -Green 34 -Blue 42 -Message 'Remove window background'
     Assert-GentleBitmap -Path $consentShot
