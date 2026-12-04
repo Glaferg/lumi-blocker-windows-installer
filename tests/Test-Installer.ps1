@@ -256,9 +256,17 @@ try {
     $consentShot = Join-Path $shotDir 'exe-consent.png'
     $removeShot = Join-Path $shotDir 'exe-remove.png'
     & $setupExe /draw consent $consentShot
-    if ($LASTEXITCODE -ne 0) { throw 'The setup window did not draw.' }
+    if ($LASTEXITCODE -ne 0) {
+        $err = ''
+        if (Test-Path -LiteralPath ($consentShot + '.err')) { $err = [System.IO.File]::ReadAllText($consentShot + '.err') }
+        throw ('The setup window did not draw. ' + $err)
+    }
     & $setupExe /draw remove $removeShot
-    if ($LASTEXITCODE -ne 0) { throw 'The remove window did not draw.' }
+    if ($LASTEXITCODE -ne 0) {
+        $err = ''
+        if (Test-Path -LiteralPath ($removeShot + '.err')) { $err = [System.IO.File]::ReadAllText($removeShot + '.err') }
+        throw ('The remove window did not draw. ' + $err)
+    }
     Assert-Pixel -Path $consentShot -X 40 -Y 120 -Red 30 -Green 34 -Blue 42 -Message 'Setup window background'
     Assert-Pixel -Path $removeShot -X 40 -Y 120 -Red 30 -Green 34 -Blue 42 -Message 'Remove window background'
     Assert-GentleBitmap -Path $consentShot

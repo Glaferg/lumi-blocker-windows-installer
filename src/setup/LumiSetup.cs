@@ -58,22 +58,38 @@ static class LumiSetup
         }
         if (draw)
         {
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
-            using (LumiWindow window = new LumiWindow(false, false))
+            try
             {
-                window.ShowScreen(drawWhich);
-                window.Show();
-                window.Refresh();
-                using (Bitmap bmp = new Bitmap(window.Width, window.Height))
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                using (LumiWindow window = new LumiWindow(drawWhich == "remove", false))
                 {
-                    window.DrawToBitmap(bmp, new Rectangle(0, 0, window.Width, window.Height));
+                    window.ShowScreen(drawWhich);
+                    window.CreateControl();
+                    window.PerformLayout();
+                    int width = window.ClientSize.Width;
+                    int height = window.ClientSize.Height;
+                    using (Bitmap bmp = new Bitmap(width, height))
+                    {
+                        window.DrawToBitmap(bmp, new Rectangle(0, 0, width, height));
+                        string dir = Path.GetDirectoryName(drawPath);
+                        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                        bmp.Save(drawPath, System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                }
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                try
+                {
                     string dir = Path.GetDirectoryName(drawPath);
                     if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
-                    bmp.Save(drawPath, System.Drawing.Imaging.ImageFormat.Png);
+                    File.WriteAllText(drawPath + ".err", ex.ToString());
                 }
+                catch (Exception) { }
+                return 1;
             }
-            return 0;
         }
         if (silent)
         {
