@@ -43,7 +43,10 @@ function Test-SafeOllamaDir {
 
 function Remove-LumiShortcuts {
     $programs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
-    foreach ($name in @('Lumi Setup.lnk', 'Remove Lumi.lnk', 'Remove Lumi and Ollama.lnk')) {
+    foreach ($name in @(
+        'Lumi Setup.lnk', 'Remove Lumi.lnk', 'Remove Lumi and Ollama.lnk',
+        'Install Lumi.lnk', 'Uninstall Lumi.lnk', 'Uninstall Lumi and Ollama.lnk'
+    )) {
         $path = Join-Path $programs $name
         if (Test-Path -LiteralPath $path) {
             Remove-Item -LiteralPath $path -Force

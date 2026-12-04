@@ -1,0 +1,33 @@
+name: Real Ollama end to end
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: real-ollama-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install-uninstall:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build installer
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File build\Build-Installer.ps1
+
+      - name: Install real Ollama and Gemma, then remove them
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File tests\Test-RealOllama.ps1
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-ollama-e2e
+          path: tests/out/
+          if-no-files-found: ignore

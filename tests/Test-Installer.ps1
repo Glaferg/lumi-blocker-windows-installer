@@ -274,8 +274,10 @@ $layout = Get-LumiLayout
 
 try {
     New-Item -ItemType Directory -Force -Path $work | Out-Null
-    $setupExe = Join-Path $repo 'dist\LumiSetup.exe'
-    Assert-True (Test-Path -LiteralPath $setupExe) 'LumiSetup.exe was not built.'
+    $setupExe = Join-Path $repo 'dist\Install-Lumi.exe'
+    $removeExe = Join-Path $repo 'dist\Uninstall-Lumi.exe'
+    Assert-True (Test-Path -LiteralPath $setupExe) 'Install-Lumi.exe was not built.'
+    Assert-True (Test-Path -LiteralPath $removeExe) 'Uninstall-Lumi.exe was not built.'
     $shotDir = Join-Path $repo 'tests\out\screenshots'
     New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
     $consentShot = Join-Path $shotDir 'exe-consent.png'
@@ -291,10 +293,48 @@ try {
     }
     Invoke-LumiSetupDraw -Which 'consent' -Path $consentShot
     Invoke-LumiSetupDraw -Which 'remove' -Path $removeShot
+    foreach ($pair in @(
+        @{ Which = 'progress'; Name = 'exe-progress.png' },
+        @{ Which = 'complete'; Name = 'exe-complete.png' },
+        @{ Which = 'ready'; Name = 'exe-ready.png' },
+        @{ Which = 'removed'; Name = 'exe-removed.png' },
+        @{ Which = 'error'; Name = 'exe-error.png' }
+    )) {
+        Invoke-LumiSetupDraw -Which $pair.Which -Path (Join-Path $shotDir $pair.Name)
+    }
     Assert-Pixel -Path $consentShot -X 30 -Y 220 -Red 30 -Green 34 -Blue 42 -Message 'Setup window background'
     Assert-Pixel -Path $removeShot -X 30 -Y 220 -Red 30 -Green 34 -Blue 42 -Message 'Remove window background'
+    Assert-Pixel -Path $consentShot -X 316 -Y 588 -Red 30 -Green 34 -Blue 42 -Message 'Primary button corner'
+    Assert-Pixel -Path $consentShot -X 332 -Y 608 -Red 106 -Green 140 -Blue 175 -Message 'Primary button fill'
     Assert-LumiBlue -Path $consentShot
     Assert-LumiBlue -Path $removeShot
+    $zone = "[ZoneTransfer]`r`nZoneId=3`r`n"
+    Set-Content -LiteralPath $setupExe -Stream Zone.Identifier -Value $zone -Encoding ascii
+    $zonedShot = Join-Path $shotDir 'exe-zoned.png'
+    $zoned = Start-Process -FilePath $setupExe -ArgumentList @('/draw', 'consent', $zonedShot) -PassThru
+    if (-not $zoned.WaitForExit(20000)) {
+        try { Stop-Process -Id $zoned.Id -Force } catch {}
+        throw 'The downloaded installer did not open. A security prompt may be waiting.'
+    }
+    Assert-True ($zoned.ExitCode -eq 0 -and (Test-Path -LiteralPath $zonedShot)) 'The downloaded installer did not draw.'
+    $ready = Join-Path $work 'once.ready'
+    $hold = Start-Process -FilePath $setupExe -ArgumentList @('/hold', $ready) -PassThru
+    $deadline = (Get-Date).AddSeconds(20)
+    while (-not (Test-Path -LiteralPath $ready) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
+    Assert-True (Test-Path -LiteralPath $ready) 'The first double-click did not open a window.'
+    $ready2 = Join-Path $work 'once-second.ready'
+    $second = Start-Process -FilePath $setupExe -ArgumentList @('/hold', $ready2) -PassThru
+    if (-not $second.WaitForExit(15000)) {
+        try { Stop-Process -Id $second.Id -Force } catch {}
+        throw 'A second double-click stayed open.'
+    }
+    Assert-True ($second.ExitCode -eq 2) ('A second double-click opened another setup. exit=' + $second.ExitCode)
+    Assert-True (-not (Test-Path -LiteralPath $ready2)) 'A second double-click drew its own window.'
+    Set-Content -LiteralPath ($ready + '.stop') -Value 'stop' -Encoding ascii
+    if (-not $hold.WaitForExit(10000)) {
+        try { Stop-Process -Id $hold.Id -Force } catch {}
+        throw 'The first window did not close.'
+    }
     $fakeDir = Join-Path $work 'fakes'
     New-Item -ItemType Directory -Force -Path $fakeDir | Out-Null
     $fakeSetup = Join-Path $fakeDir 'OllamaSetup.exe'
@@ -412,7 +452,7 @@ try {
     Assert-True ($run.Stdout.Contains('Firefox is not on this computer yet.')) 'Missing Firefox was not explained.'
     Assert-True (-not $run.Stdout.Contains('Add Lumi Focus')) 'Installed Lumi Focus was not found.'
     foreach ($relative in @(
-        'LumiHelper.exe', 'settings.json', 'default-settings.json', 'consent.txt',
+        'LumiHelper.exe', 'Install-Lumi.exe', 'Uninstall-Lumi.exe', 'settings.json', 'default-settings.json', 'consent.txt',
         'bring-a-tab-back.txt', 'firefox-command.json', 'install-state.json', 'result.json',
         'native-host\lumi_focus.json', 'logs\install.log', 'share\product.json', 'lib\Ui.ps1'
     )) {
@@ -429,8 +469,15 @@ try {
     Assert-True (-not (Test-Path -LiteralPath 'HKLM:\SOFTWARE\Mozilla\NativeMessagingHosts\lumi_focus')) 'Setup wrote a machine-wide Firefox key.'
     Assert-True (-not (Test-Path -LiteralPath 'HKLM:\SOFTWARE\WOW6432Node\Mozilla\NativeMessagingHosts\lumi_focus')) 'Setup wrote a 32-bit machine-wide Firefox key.'
     $programs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
-    Assert-True (Test-Path -LiteralPath (Join-Path $programs 'Lumi Setup.lnk')) 'Setup shortcut is missing.'
-    Assert-True (Test-Path -LiteralPath (Join-Path $programs 'Remove Lumi.lnk')) 'Remove shortcut is missing.'
+    Assert-True (Test-Path -LiteralPath (Join-Path $programs 'Install Lumi.lnk')) 'Setup shortcut is missing.'
+    Assert-True (Test-Path -LiteralPath (Join-Path $programs 'Uninstall Lumi.lnk')) 'Uninstall shortcut is missing.'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $programs 'Lumi Setup.lnk'))) 'The old setup shortcut is still there.'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $programs 'Remove Lumi.lnk'))) 'The old remove shortcut is still there.'
+    $shellLink = New-Object -ComObject WScript.Shell
+    $removeLink = $shellLink.CreateShortcut((Join-Path $programs 'Uninstall Lumi.lnk'))
+    Assert-True ($removeLink.TargetPath -like '*Uninstall-Lumi.exe') ('Uninstall does not open the program. target=' + $removeLink.TargetPath)
+    Assert-True ($removeLink.TargetPath -notlike '*powershell*') 'Uninstall still opens PowerShell.'
+    Assert-True ($removeLink.IconLocation -like '*Uninstall-Lumi.exe*') 'Uninstall does not use the Lumi icon.'
     $settings = [System.IO.File]::ReadAllText((Join-Path $root 'settings.json')) | ConvertFrom-Json
     Assert-True ($settings.mode -eq 'thorough') 'A finished setup did not choose Thorough.'
     Assert-True ($settings.model -eq 'lumi-ci-tiny') 'The setup did not record the model it downloaded.'
@@ -551,8 +598,9 @@ try {
     Assert-True (-not (Test-Path -LiteralPath $root)) 'Lumi files remained.'
     Assert-True (-not (Test-Path -LiteralPath $ollamaDir)) 'Ollama files installed by setup remained.'
     Assert-True (-not (Test-Path -LiteralPath $hostKey)) 'Firefox helper registration remained.'
-    Assert-True (-not (Test-Path -LiteralPath (Join-Path $programs 'Lumi Setup.lnk'))) 'Setup shortcut remained.'
-    Assert-True (-not (Test-Path -LiteralPath (Join-Path $programs 'Remove Lumi.lnk'))) 'Remove shortcut remained.'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $programs 'Install Lumi.lnk'))) 'Setup shortcut remained.'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $programs 'Uninstall Lumi.lnk'))) 'Uninstall shortcut remained.'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $programs 'Uninstall Lumi and Ollama.lnk'))) 'The Ollama uninstall shortcut remained.'
     $afterOrigins = [Environment]::GetEnvironmentVariable('OLLAMA_ORIGINS', 'User')
     if ([string]::IsNullOrEmpty($savedOrigins)) { Assert-True ([string]::IsNullOrEmpty($afterOrigins)) 'Firefox permission was not cleared.' }
     else { Assert-True ($afterOrigins -eq $savedOrigins) 'The previous Firefox permission was not restored.' }
@@ -575,6 +623,9 @@ try {
     }
     Write-Output 'Installer checks passed.'
 } finally {
+    Get-Process -Name 'Install-Lumi','Uninstall-Lumi' -ErrorAction SilentlyContinue | ForEach-Object {
+        try { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue } catch {}
+    }
     foreach ($server in $servers) {
         try { $server.Listener.Stop() } catch {}
         try { $server.PowerShell.Stop() } catch {}

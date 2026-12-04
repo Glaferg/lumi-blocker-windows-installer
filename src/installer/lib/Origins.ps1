@@ -30,28 +30,17 @@ function Set-UserOllamaOrigins {
 }
 
 function Send-UserEnvironmentNotice {
-    # SMTO_ABORTIFHUNG is 2. The call itself waits at most 300 ms, and it runs
-    # in its own process so a stuck window cannot stall or crash setup.
-    $runner = Join-Path $env:TEMP 'lumi-env-notice.ps1'
-    $script = @'
-$ErrorActionPreference = "Stop"
-Add-Type -Namespace LumiNative -Name EnvironmentNotice -MemberDefinition @"
+    # SMTO_ABORTIFHUNG is 2. The call waits at most 300 ms.
+    if (-not ('LumiNative.EnvironmentNotice' -as [type])) {
+        Add-Type -Namespace LumiNative -Name EnvironmentNotice -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
 public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint Msg, System.UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out System.UIntPtr lpdwResult);
-"@
-$noticeResult = [UIntPtr]::Zero
-[LumiNative.EnvironmentNotice]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, "Environment", 2, 300, [ref]$noticeResult) | Out-Null
 '@
+    }
+    $noticeResult = [UIntPtr]::Zero
     try {
-        [System.IO.File]::WriteAllText($runner, $script)
-        $exe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        $notice = Start-Process -FilePath $exe -ArgumentList @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $runner) -WindowStyle Hidden -PassThru
-        if (-not $notice.WaitForExit(1000)) {
-            try { Stop-Process -Id $notice.Id -Force -ErrorAction SilentlyContinue } catch {}
-            Write-LumiLog 'environment notice stopped'
-        } else {
-            Write-LumiLog ('environment notice ' + $notice.ExitCode)
-        }
+        [LumiNative.EnvironmentNotice]::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, 'Environment', 2, 300, [ref]$noticeResult) | Out-Null
+        Write-LumiLog 'environment notice sent'
     } catch {
         Write-LumiLog 'environment notice skipped'
     }

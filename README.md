@@ -6,17 +6,17 @@ It is meant for someone who does not have developer tools installed. It does not
 
 ## For testers
 
-1. Right-click the zip and choose **Extract All**.
-2. Double-click **LumiSetup.exe**. It is one program, with a normal window you can move.
-3. Windows may say it does not recognize the app. That is expected: Lumi is not signed yet. Choose **More info**, then **Run anyway**. If you see "Do you want to run this file?", choose **Run**.
+1. Download **Install-Lumi.exe**. It is one file. There is nothing to unzip, and there is no script to find.
+2. Double-click **Install-Lumi.exe**. A normal window opens. You can move it by the title bar. The Lumi icon is on the window, the taskbar, and the file itself.
+3. Windows may say it does not recognize the app. That is expected while Lumi is not signed with a paid certificate. On the SmartScreen panel **Windows protected your PC**, choose **More info**, then **Run anyway**. If you see "Do you want to run this file?", choose **Run**.
 4. Lumi asks once more before it installs anything. It will install Ollama, an app for running AI models, and Gemma, a small language model. Choose **Yes, install**, or **Not now**.
-5. Wait. The window names each step. Longer program output is saved in the Lumi folder, not shown on screen. Ollama is a download of about 1.9 GB and Gemma about 3 GB.
+5. Wait. The window names each step, from Step 1 of 5 through Step 5 of 5. Longer program output is saved in the Lumi folder, not shown on screen. Ollama is a download of about 1.9 GB and Gemma about 3 GB.
 6. When Firefox asks to add **Lumi Focus**, choose **Add**.
 7. When you see a blue Lumi and **Close this tab and let's get started!**, close the window and open Firefox.
 
 You need about 10 GB of free space. Windows 10 or 11 with Firefox 142 or newer. A recent NVIDIA graphics card makes Thorough mode faster, but it is not required.
 
-If Firefox is missing or too old, setup still finishes and tells you what to do next. Install or update Firefox, then open **Lumi Setup** from the Start menu so Lumi can add itself.
+If Firefox is missing or too old, setup still finishes and tells you what to do next. Install or update Firefox, then open **Install Lumi** from the Start menu so Lumi can add itself.
 
 Setup picks the newest signed Lumi Focus add-on from the [Lumi releases page](https://github.com/Glaferg/lumi-blocker/releases) and opens it in Firefox. Firefox always asks before adding it. If setup cannot do that, download the `.xpi` there and open it in Firefox.
 
@@ -24,11 +24,11 @@ Setup picks the newest signed Lumi Focus add-on from the [Lumi releases page](ht
 
 - **SmartScreen, "Windows protected your PC":** choose **More info**, then **Run anyway**. The warning appears because Lumi is not signed with a paid certificate yet.
 - **Windows Security (Defender):** it can occasionally flag a small unsigned helper such as `LumiHelper.exe`. If it does, open Windows Security, then Protection history, and choose Allow, then run setup again.
-- **PowerShell:** you do not need to change any execution policy. Double-click `LumiSetup.exe`.
+- You do not need to open PowerShell or change an execution policy. Double-click `Install-Lumi.exe`.
 
 To bring back the last tab Lumi closed, press **Ctrl+Alt+S**. Firefox can also bring it back with **Ctrl+Shift+T**. If Ctrl+Alt+S does nothing, the note in the Lumi folder explains how to set it in Firefox. On some versions that shortcut belongs to the Debugger while developer tools are open.
 
-To remove Lumi, open the Start menu and choose **Remove Lumi**. The same program opens, with a short question before it removes anything. That removes Lumi's files and its Firefox registration. Ollama stays, because you might use it for something else. **Remove Lumi and Ollama** also removes Ollama, but only if Lumi installed it. Then remove the Lumi Focus add-on in Firefox (`about:addons`).
+To remove Lumi, open the Start menu and choose **Uninstall Lumi**. That program asks before it removes anything. It removes Lumi's files and its Firefox registration. Ollama stays, because you might use it for something else. **Uninstall Lumi and Ollama** also removes Ollama, but only if Lumi installed it. Then remove the Lumi Focus add-on in Firefox (`about:addons`). `Uninstall-Lumi.exe` is the same kind of single program as the installer.
 
 Running setup again is safe. It keeps choices you already made and does not download the model a second time.
 
@@ -68,6 +68,8 @@ On Windows:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File build\Build-Installer.ps1
 ```
 
-That compiles `LumiHelper.exe` with the .NET Framework compiler that ships with Windows, copies the scripts, and writes `dist\LumiSetup-win.zip`.
+That compiles `LumiHelper.exe` and the two programs `dist\Install-Lumi.exe` and `dist\Uninstall-Lumi.exe` with the .NET Framework compiler that ships with Windows. Each program is one file, with the Lumi icon. The published folder does not contain a zip, a command script, or a script host file.
 
-GitHub Actions runs that build on `windows-latest`, then installs into a temporary folder, checks the helper registration and file layout, runs setup again, removes Lumi, and checks that the registration is gone. The workflow does not download the real Ollama app or the real Gemma model. It serves a tiny stand-in and still walks through the download, model, and startup steps.
+GitHub Actions runs that build on `windows-latest`, marks `Install-Lumi.exe` as a downloaded file, checks that a second double-click does not open a second window, installs into a temporary folder, checks the helper registration and file layout, runs setup again, removes Lumi, and checks that the registration is gone. That workflow does not download the real Ollama app or the real Gemma model. It serves a tiny stand-in and still walks through the download, model, and startup steps.
+
+A second workflow, `real-ollama-e2e.yml`, runs on the same branch. It downloads the built programs, marks them as downloaded from the internet, installs the real Ollama app and `gemma3:4b`, checks the Firefox permission and the helper, then removes them. It saves a picture of every setup screen.

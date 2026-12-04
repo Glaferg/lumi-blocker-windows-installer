@@ -150,7 +150,11 @@ Assert-True ($ollamaText.Contains('BeginInvoke')) 'Downloads still block the win
 $buildText = [System.IO.File]::ReadAllText((Join-Path $repo 'build\Build-Installer.ps1'))
 Assert-True ($buildText.Contains('/target:winexe')) 'Setup is not a Windows program.'
 Assert-True ($buildText.Contains('LumiSetup.cs')) 'The setup program is not compiled.'
+Assert-True ($buildText.Contains('Install-Lumi.exe')) 'The installer program is not named Install-Lumi.exe.'
+Assert-True ($buildText.Contains('Uninstall-Lumi.exe')) 'The remover program is not named Uninstall-Lumi.exe.'
 Assert-True (-not $buildText.Contains('wscript.exe')) 'Setup still launches through a script host.'
+Assert-True (-not $buildText.Contains('.cmd')) 'Setup still publishes a command script.'
+Assert-True (-not $buildText.Contains('.vbs')) 'Setup still publishes a script host file.'
 $setupUi = [System.IO.File]::ReadAllText((Join-Path $repo 'src\setup\LumiSetup.cs'))
 Assert-True ($setupUi.Contains('FormBorderStyle.FixedSingle')) 'The setup window has no title bar.'
 Assert-True ($setupUi.Contains('Remove Lumi from this computer?')) 'The remove window was not refreshed.'
@@ -161,13 +165,23 @@ Assert-True ($setupUi.Contains('Not now')) 'There is no gentle way to decline.'
 Assert-True ($setupUi.Contains('Installation Complete!')) 'The completion screen is missing.'
 Assert-True ($setupUi.Contains('kicker.Text = one')) 'The installer does not show the current step.'
 Assert-True ($setupUi.Contains('Lumi.Resting')) 'The setup window does not use the Lumi icon.'
+Assert-True ($setupUi.Contains('PillButton')) 'The buttons are not pill-shaped.'
+Assert-True ($setupUi.Contains('Local\Lumi.Setup.Window')) 'A second double-click can open another window.'
+Assert-True (-not $setupUi.Contains('powershell.exe')) 'Setup still starts PowerShell.'
+Assert-True (-not $setupUi.Contains('ExecutionPolicy')) 'Setup still bypasses the script policy.'
 $installerText = [System.IO.File]::ReadAllText((Join-Path $repo 'src\installer\Install-Lumi.ps1'))
 Assert-True (-not $installerText.Contains('RunAs')) 'Installer asks for administrator.'
 Assert-True (-not $installerText.Contains('requireAdministrator')) 'Installer requires administrator.'
 Assert-True (-not $installerText.Contains('HKLM:')) 'Installer writes machine-wide registry data.'
+Assert-True (-not $installerText.Contains('ExecutionPolicy')) 'A shortcut still starts PowerShell.'
+Assert-True (-not $installerText.Contains('WindowStyle Hidden')) 'A shortcut still hides a script window.'
+Assert-True ($installerText.Contains('Uninstall Lumi.lnk')) 'The Uninstall Lumi shortcut is missing.'
 $originText = [System.IO.File]::ReadAllText((Join-Path $lib 'Origins.ps1'))
 Assert-True ($originText.Contains("'User'")) 'Origin is not saved for the current user.'
 Assert-True (-not $originText.Contains("'Machine'")) 'Origin is saved for the whole computer.'
+Assert-True ($originText.Contains('SendMessageTimeout')) 'The environment notice is missing.'
+Assert-True (-not $originText.Contains('lumi-env-notice.ps1')) 'Setup still writes a temporary script.'
+Assert-True (-not $originText.Contains('WindowStyle Hidden')) 'Setup still hides a script window.'
 
 # Real Ollama for Windows has no "ollama app" command; the tray app is its own exe.
 $ollamaSource = [System.IO.File]::ReadAllText((Join-Path $lib 'Ollama.ps1'))

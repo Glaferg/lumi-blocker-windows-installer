@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
@@ -10,22 +12,29 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Lumi Setup")]
+[assembly: AssemblyTitle("Lumi")]
 [assembly: AssemblyProduct("Lumi")]
 [assembly: AssemblyCompany("Lumi")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
 
 static class LumiSetup
 {
+    const string PackageMarker = "1.2.0";
     static readonly Color Bg = Color.FromArgb(30, 34, 42);
     static readonly Color Cream = Color.FromArgb(229, 233, 240);
     static readonly Color Sage = Color.FromArgb(163, 190, 140);
     static readonly Color Accent = Color.FromArgb(106, 140, 175);
-    static readonly Color Muted = Color.FromArgb(213, 219, 228);
+    static Mutex windowGate;
 
-    [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
-    static extern int SetWindowTheme(IntPtr hwnd, string app, string id);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr FindWindow(string className, string windowName);
+
+    [DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    static extern bool ShowWindow(IntPtr hwnd, int command);
 
     [STAThread]
     static int Main(string[] args)
@@ -34,9 +43,13 @@ static class LumiSetup
         bool removeOllama = false;
         bool silent = false;
         bool draw = false;
+        bool hold = false;
         string drawWhich = "consent";
         string drawPath = "";
+        string holdPath = "";
         string installRoot = "";
+        string exeName = Path.GetFileName(Assembly.GetExecutingAssembly().Location);
+        if (exeName.StartsWith("Uninstall", StringComparison.OrdinalIgnoreCase)) uninstall = true;
         for (int i = 0; i < args.Length; i++)
         {
             string a = args[i];
@@ -50,6 +63,12 @@ static class LumiSetup
                 drawPath = args[i + 2];
                 i += 2;
             }
+            else if (Same(a, "/hold") && i + 1 < args.Length)
+            {
+                hold = true;
+                holdPath = args[i + 1];
+                i++;
+            }
             else if (Same(a, "-InstallRoot") && i + 1 < args.Length)
             {
                 installRoot = args[i + 1];
@@ -62,7 +81,7 @@ static class LumiSetup
             {
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                using (LumiWindow window = new LumiWindow(drawWhich == "remove", false))
+                using (LumiWindow window = new LumiWindow(false, false))
                 {
                     window.ShowScreen(drawWhich);
                     window.StartPosition = FormStartPosition.Manual;
@@ -95,24 +114,153 @@ static class LumiSetup
                 return 1;
             }
         }
-        if (silent)
+        if (uninstall && MovedUninstallOut(installRoot, args)) return 0;
+        if (!silent)
         {
-            int code = RunEngine(uninstall, removeOllama, installRoot, null);
-            return code;
+            if (!TakeWindow()) return 2;
         }
-        Application.EnableVisualStyles();
-        Application.SetCompatibleTextRenderingDefault(false);
-        using (LumiWindow window = new LumiWindow(uninstall, removeOllama))
+        try
         {
-            window.InstallRoot = installRoot;
-            Application.Run(window);
-            return window.ExitCode;
+            if (silent)
+            {
+                return RunEngine(uninstall, removeOllama, installRoot, null);
+            }
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            using (LumiWindow window = new LumiWindow(uninstall, removeOllama))
+            {
+                window.InstallRoot = installRoot;
+                if (hold)
+                {
+                    window.StartPosition = FormStartPosition.Manual;
+                    window.Location = new Point(-2400, -2400);
+                    window.Show();
+                    Application.DoEvents();
+                    string dir = Path.GetDirectoryName(holdPath);
+                    if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                    File.WriteAllText(holdPath, "shown");
+                    string stop = holdPath + ".stop";
+                    while (!File.Exists(stop) && window.Visible)
+                    {
+                        Application.DoEvents();
+                        Thread.Sleep(50);
+                    }
+                    window.Close();
+                    return 0;
+                }
+                Application.Run(window);
+                return window.ExitCode;
+            }
+        }
+        finally
+        {
+            ReleaseWindow();
         }
     }
 
     static bool Same(string a, string b)
     {
         return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool TakeWindow()
+    {
+        windowGate = new Mutex(false, @"Local\Lumi.Setup.Window");
+        try
+        {
+            if (windowGate.WaitOne(0)) return true;
+        }
+        catch (AbandonedMutexException)
+        {
+            return true;
+        }
+        try { windowGate.Close(); } catch (Exception) { }
+        windowGate = null;
+        WakeExisting();
+        return false;
+    }
+
+    static void ReleaseWindow()
+    {
+        if (windowGate == null) return;
+        try { windowGate.ReleaseMutex(); } catch (Exception) { }
+        try { windowGate.Close(); } catch (Exception) { }
+        windowGate = null;
+    }
+
+    static void WakeExisting()
+    {
+        IntPtr hwnd = FindWindow(null, "Lumi");
+        if (hwnd == IntPtr.Zero) hwnd = FindWindow(null, "Remove Lumi");
+        if (hwnd == IntPtr.Zero) return;
+        ShowWindow(hwnd, 9);
+        SetForegroundWindow(hwnd);
+    }
+
+    static bool MovedUninstallOut(string installRoot, string[] args)
+    {
+        string self = Assembly.GetExecutingAssembly().Location;
+        string root = installRoot;
+        if (string.IsNullOrEmpty(root))
+        {
+            root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumi");
+        }
+        if (!IsUnder(self, root)) return false;
+        string destDir = Path.Combine(Path.GetTempPath(), "Lumi");
+        Directory.CreateDirectory(destDir);
+        string dest = Path.Combine(destDir, "Uninstall-Lumi.exe");
+        if (SamePath(self, dest)) return false;
+        File.Copy(self, dest, true);
+        ProcessStartInfo psi = new ProcessStartInfo();
+        psi.FileName = dest;
+        psi.UseShellExecute = false;
+        psi.Arguments = JoinArgs(args);
+        Process.Start(psi);
+        return true;
+    }
+
+    static bool IsUnder(string path, string root)
+    {
+        try
+        {
+            string fullPath = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
+            string fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
+            return fullPath.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    static bool SamePath(string left, string right)
+    {
+        try
+        {
+            return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    static string JoinArgs(string[] args)
+    {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (i > 0) text.Append(' ');
+            text.Append(QuoteArg(args[i]));
+        }
+        return text.ToString();
+    }
+
+    static string QuoteArg(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return "\"\"";
+        if (value.IndexOf(' ') < 0 && value.IndexOf('\t') < 0 && value.IndexOf('"') < 0) return value;
+        return "\"" + value.Replace("\"", "\\\"") + "\"";
     }
 
     internal static int RunEngine(bool uninstall, bool removeOllama, string installRoot, Action<string> onLine)
@@ -124,63 +272,131 @@ static class LumiSetup
             if (onLine != null) onLine("LUMIUI|error|Lumi could not find its setup files.||");
             return 1;
         }
-        StringBuilder arg = new StringBuilder();
-        arg.Append("-NoProfile -ExecutionPolicy Bypass -STA -File ");
-        arg.Append('"');
-        arg.Append(script);
-        arg.Append('"');
-        if (uninstall) arg.Append(" -Uninstall");
-        if (removeOllama) arg.Append(" -RemoveOllama");
-        if (!uninstall) arg.Append(" -Silent -AcceptConsent");
-        if (!string.IsNullOrEmpty(installRoot))
-        {
-            arg.Append(" -InstallRoot ");
-            arg.Append('"');
-            arg.Append(installRoot);
-            arg.Append('"');
-        }
-        ProcessStartInfo psi = new ProcessStartInfo();
-        psi.FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\powershell.exe");
-        if (!File.Exists(psi.FileName)) psi.FileName = "powershell.exe";
-        psi.Arguments = arg.ToString();
-        psi.WorkingDirectory = home;
-        psi.UseShellExecute = false;
-        psi.CreateNoWindow = true;
-        psi.RedirectStandardOutput = true;
-        psi.RedirectStandardError = true;
-        psi.StandardOutputEncoding = new UTF8Encoding(false);
-        psi.StandardErrorEncoding = new UTF8Encoding(false);
-        psi.EnvironmentVariables["LUMI_UI"] = "1";
-        psi.EnvironmentVariables["LUMI_SETUP_EXE"] = Assembly.GetExecutingAssembly().Location;
+        string self = Assembly.GetExecutingAssembly().Location;
+        string folder = Path.GetDirectoryName(self);
+        string installExe = Path.Combine(folder, "Install-Lumi.exe");
+        string uninstallExe = Path.Combine(folder, "Uninstall-Lumi.exe");
+        if (!File.Exists(installExe)) installExe = self;
+        if (!File.Exists(uninstallExe)) uninstallExe = self;
+        Environment.SetEnvironmentVariable("LUMI_UI", "1");
+        Environment.SetEnvironmentVariable("LUMI_HOSTED", "1");
+        Environment.SetEnvironmentVariable("LUMI_HOME", home);
+        Environment.SetEnvironmentVariable("LUMI_SETUP_EXE", self);
+        Environment.SetEnvironmentVariable("LUMI_INSTALL_EXE", installExe);
+        Environment.SetEnvironmentVariable("LUMI_UNINSTALL_EXE", uninstallExe);
         if (!uninstall)
         {
-            psi.EnvironmentVariables["LUMI_SILENT"] = "1";
-            psi.EnvironmentVariables["LUMI_ACCEPT"] = "1";
+            Environment.SetEnvironmentVariable("LUMI_SILENT", "1");
+            Environment.SetEnvironmentVariable("LUMI_ACCEPT", "1");
         }
-        Process proc = Process.Start(psi);
-        Thread err = new Thread(delegate()
+        TextWriter oldOut = Console.Out;
+        TextWriter oldErr = Console.Error;
+        Console.SetOut(new LineWriter(onLine, false));
+        Console.SetError(new LineWriter(onLine, true));
+        try
         {
+            if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
+            {
+                int code = 1;
+                Exception caught = null;
+                Thread engine = new Thread(delegate()
+                {
+                    try { code = InvokeScript(script, uninstall, removeOllama, installRoot); }
+                    catch (Exception ex) { caught = ex; }
+                });
+                engine.IsBackground = true;
+                engine.Start();
+                engine.Join();
+                if (caught != null) throw caught;
+                return code;
+            }
+            return InvokeScript(script, uninstall, removeOllama, installRoot);
+        }
+        catch (Exception ex)
+        {
+            if (onLine != null) onLine("LUMIUI|error|Lumi could not finish. Run setup again.|" + ex.Message + "|");
             try
             {
-                string line;
-                while ((line = proc.StandardError.ReadLine()) != null)
-                {
-                    if (onLine != null) onLine("LUMIUI|log||" + line + "|");
-                }
+                string dir = string.IsNullOrEmpty(installRoot)
+                    ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumi", "logs")
+                    : Path.Combine(installRoot, "logs");
+                Directory.CreateDirectory(dir);
+                File.AppendAllText(Path.Combine(dir, "install.log"), ex.ToString() + Environment.NewLine);
             }
             catch (Exception) { }
-        });
-        err.IsBackground = true;
-        err.Start();
-        string outLine;
-        while ((outLine = proc.StandardOutput.ReadLine()) != null)
-        {
-            if (onLine != null) onLine(outLine);
-            else Console.Out.WriteLine(outLine);
+            return 1;
         }
-        proc.WaitForExit();
-        try { err.Join(2000); } catch (Exception) { }
-        return proc.ExitCode;
+        finally
+        {
+            Console.SetOut(oldOut);
+            Console.SetError(oldErr);
+        }
+    }
+
+    static int InvokeScript(string script, bool uninstall, bool removeOllama, string installRoot)
+    {
+        string dll = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\System.Management.Automation.dll");
+        Assembly sma;
+        try
+        {
+            sma = Assembly.Load("System.Management.Automation, Version=3.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35");
+        }
+        catch (Exception)
+        {
+            if (!File.Exists(dll)) throw new InvalidOperationException("Windows PowerShell is not available.");
+            sma = Assembly.LoadFrom(dll);
+        }
+        Type psType = sma.GetType("System.Management.Automation.PowerShell");
+        object ps = psType.GetMethod("Create", Type.EmptyTypes).Invoke(null, null);
+        try
+        {
+            psType.GetMethod("AddCommand", new Type[] { typeof(string) }).Invoke(ps, new object[] { script });
+            MethodInfo addValue = null;
+            foreach (MethodInfo method in psType.GetMethods())
+            {
+                if (method.Name != "AddParameter") continue;
+                ParameterInfo[] parameters = method.GetParameters();
+                if (parameters.Length == 2 && parameters[0].ParameterType == typeof(string) && parameters[1].ParameterType == typeof(object))
+                {
+                    addValue = method;
+                    break;
+                }
+            }
+            if (uninstall) addValue.Invoke(ps, new object[] { "Uninstall", true });
+            if (removeOllama) addValue.Invoke(ps, new object[] { "RemoveOllama", true });
+            if (!uninstall)
+            {
+                addValue.Invoke(ps, new object[] { "Silent", true });
+                addValue.Invoke(ps, new object[] { "AcceptConsent", true });
+            }
+            if (!string.IsNullOrEmpty(installRoot)) addValue.Invoke(ps, new object[] { "InstallRoot", installRoot });
+            object results = psType.GetMethod("Invoke", Type.EmptyTypes).Invoke(ps, null);
+            int code = 1;
+            IEnumerable list = results as IEnumerable;
+            if (list != null)
+            {
+                object last = null;
+                foreach (object item in list) last = item;
+                if (last != null)
+                {
+                    object value = last;
+                    PropertyInfo baseObject = last.GetType().GetProperty("BaseObject");
+                    if (baseObject != null) value = baseObject.GetValue(last, null);
+                    int.TryParse(Convert.ToString(value), out code);
+                }
+            }
+            return code;
+        }
+        catch (TargetInvocationException ex)
+        {
+            if (ex.InnerException != null) throw ex.InnerException;
+            throw;
+        }
+        finally
+        {
+            IDisposable disposable = ps as IDisposable;
+            if (disposable != null) disposable.Dispose();
+        }
     }
 
     static string EnsurePackage()
@@ -190,7 +406,7 @@ static class LumiSetup
         string dest = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumi", "package");
         string marker = Path.Combine(dest, "package.ok");
         string script = Path.Combine(dest, "Install-Lumi.ps1");
-        if (File.Exists(marker) && File.Exists(script) && File.ReadAllText(marker).Trim() == "1.1.0") return dest;
+        if (File.Exists(marker) && File.Exists(script) && File.ReadAllText(marker).Trim() == PackageMarker) return dest;
         if (Directory.Exists(dest))
         {
             try { Directory.Delete(dest, true); } catch (Exception) { }
@@ -208,7 +424,7 @@ static class LumiSetup
         }
         ZipFile.ExtractToDirectory(zipPath, dest);
         try { File.Delete(zipPath); } catch (Exception) { }
-        File.WriteAllText(marker, "1.1.0");
+        File.WriteAllText(marker, PackageMarker);
         return dest;
     }
 }
@@ -222,8 +438,8 @@ sealed class LumiWindow : Form
     readonly Label title;
     readonly Label detail;
     readonly ProgressBar bar;
-    readonly Button primary;
-    readonly Button secondary;
+    readonly PillButton primary;
+    readonly PillButton secondary;
     readonly Queue<string> pending = new Queue<string>();
     readonly System.Windows.Forms.Timer pump;
     Bitmap resting;
@@ -305,7 +521,7 @@ sealed class LumiWindow : Form
             catch (Exception) { }
         };
 
-        primary = MakeButton("Press Enter to continue", true);
+        primary = MakeButton("Yes, install", true);
         secondary = MakeButton("Not now", false);
         primary.Click += delegate { OnPrimary(); };
         secondary.Click += delegate { Cancel(); };
@@ -336,22 +552,13 @@ sealed class LumiWindow : Form
         return label;
     }
 
-    static Button MakeButton(string text, bool filled)
+    static PillButton MakeButton(string text, bool filled)
     {
-        Button button = new Button();
+        PillButton button = new PillButton();
         button.Text = text;
-        button.Font = new Font("Segoe UI", 14f);
-        button.FlatStyle = FlatStyle.Flat;
-        button.FlatAppearance.BorderSize = 0;
-        button.FlatAppearance.BorderColor = Color.FromArgb(30, 34, 42);
-        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(30, 34, 42);
-        button.FlatAppearance.MouseDownBackColor = Color.FromArgb(42, 48, 58);
-        button.UseVisualStyleBackColor = false;
-        button.BackColor = Color.FromArgb(30, 34, 42);
-        button.ForeColor = filled ? Color.FromArgb(229, 233, 240) : Color.FromArgb(153, 157, 165);
-        button.Size = new Size(280, 36);
-        button.TabStop = true;
-        button.Cursor = Cursors.Hand;
+        button.Filled = filled;
+        button.Font = new Font("Segoe UI", 13f);
+        button.Size = new Size(168, 40);
         return button;
     }
 
@@ -383,17 +590,19 @@ sealed class LumiWindow : Form
 
     void PlaceButtons(bool two)
     {
+        int y = 588;
         if (!two)
         {
-            primary.Size = new Size(320, 36);
-            primary.Location = new Point(100, 580);
+            primary.Size = new Size(280, 40);
+            primary.Location = new Point(ClientSize.Width - 36 - primary.Width, y);
             secondary.Visible = false;
             return;
         }
-        primary.Size = new Size(200, 36);
-        secondary.Size = new Size(160, 36);
-        primary.Location = new Point(70, 580);
-        secondary.Location = new Point(280, 580);
+        primary.Size = new Size(168, 40);
+        secondary.Size = new Size(148, 40);
+        int primaryX = ClientSize.Width - 36 - primary.Width;
+        primary.Location = new Point(primaryX, y);
+        secondary.Location = new Point(primaryX - 12 - secondary.Width, y);
         secondary.Visible = true;
     }
 
@@ -471,16 +680,26 @@ sealed class LumiWindow : Form
         if (which == "error")
         {
             face.Image = resting != null ? resting : active;
+            title.Text = "We can try that once more. Run setup again.";
+            detail.ForeColor = Color.FromArgb(163, 190, 140);
+            detail.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumi", "logs", "install.log");
             primary.Text = "Close";
             PlaceButtons(false);
             return;
         }
-        if (which == "working")
+        if (which == "working" || which == "progress")
         {
-            WriteBrowserStatus("working", 1, 5, "Getting ready", "");
+            WriteBrowserStatus("working", which == "progress" ? 2 : 1, 5, which == "progress" ? "Downloading Ollama" : "Getting ready", "");
             face.Image = dashed != null ? dashed : active;
             kicker.Visible = true;
-            kicker.Text = "Step 1 of 5";
+            kicker.Text = which == "progress" ? "Step 2 of 5" : "Step 1 of 5";
+            if (which == "progress")
+            {
+                title.Text = "Downloading Ollama";
+                detail.Text = "Downloading Ollama... 40%";
+                bar.Visible = true;
+                bar.Value = 40;
+            }
             primary.Visible = false;
             secondary.Visible = false;
             return;
@@ -712,5 +931,78 @@ static class LumiSetupHandle
     public static void Theme(IntPtr hwnd)
     {
         SetWindowTheme(hwnd, "", "");
+    }
+}
+
+sealed class PillButton : Button
+{
+    public bool Filled;
+
+    public PillButton()
+    {
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 0;
+        UseVisualStyleBackColor = false;
+        BackColor = Color.FromArgb(30, 34, 42);
+        ForeColor = Color.FromArgb(229, 233, 240);
+        TabStop = true;
+        Cursor = Cursors.Hand;
+    }
+
+    protected override bool ShowFocusCues { get { return false; } }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.Clear(Parent != null ? Parent.BackColor : Color.FromArgb(30, 34, 42));
+        Rectangle bounds = new Rectangle(1, 1, Math.Max(1, Width - 3), Math.Max(1, Height - 3));
+        int diameter = bounds.Height;
+        using (GraphicsPath path = PillPath(bounds, diameter))
+        {
+            Color accent = Color.FromArgb(106, 140, 175);
+            Color cream = Color.FromArgb(229, 233, 240);
+            if (Filled)
+            {
+                using (SolidBrush brush = new SolidBrush(accent)) g.FillPath(brush, path);
+            }
+            else
+            {
+                using (Pen pen = new Pen(accent, 2f)) g.DrawPath(pen, path);
+            }
+            TextRenderer.DrawText(g, Text, Font, bounds, cream, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    static GraphicsPath PillPath(Rectangle bounds, int diameter)
+    {
+        int d = Math.Min(diameter, bounds.Height);
+        GraphicsPath path = new GraphicsPath();
+        path.AddArc(bounds.X, bounds.Y, d, bounds.Height, 90, 180);
+        path.AddArc(bounds.Right - d, bounds.Y, d, bounds.Height, 270, 180);
+        path.CloseFigure();
+        return path;
+    }
+}
+
+sealed class LineWriter : TextWriter
+{
+    readonly Action<string> onLine;
+    readonly bool error;
+
+    public LineWriter(Action<string> onLine, bool error)
+    {
+        this.onLine = onLine;
+        this.error = error;
+    }
+
+    public override Encoding Encoding { get { return new UTF8Encoding(false); } }
+
+    public override void WriteLine(string value)
+    {
+        if (onLine == null || value == null) return;
+        if (error) onLine("LUMIUI|log||" + value.Replace("|", "/") + "|");
+        else onLine(value);
     }
 }

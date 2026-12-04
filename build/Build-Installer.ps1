@@ -26,7 +26,8 @@ if (Test-Path -LiteralPath $payload) { Remove-Item -LiteralPath $payload -Force 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($dist, $payload)
 
-$setupExe = Join-Path $repo 'dist\LumiSetup.exe'
+$setupExe = Join-Path $repo 'dist\Install-Lumi.exe'
+$removeExe = Join-Path $repo 'dist\Uninstall-Lumi.exe'
 $csc = Get-CscPath
 $zipDll = Join-Path (Split-Path -Parent $csc) 'System.IO.Compression.FileSystem.dll'
 $cscArgs = @(
@@ -46,14 +47,14 @@ $cscArgs = @(
     (Join-Path $repo 'src\setup\LumiSetup.cs')
 )
 & $csc @cscArgs
-if ($LASTEXITCODE -ne 0) { throw 'LumiSetup.exe did not compile.' }
-Copy-Item -LiteralPath $setupExe -Destination (Join-Path $dist 'LumiSetup.exe') -Force
+if ($LASTEXITCODE -ne 0) { throw 'Install-Lumi.exe did not compile.' }
+Copy-Item -LiteralPath $setupExe -Destination $removeExe -Force
+Copy-Item -LiteralPath $setupExe -Destination (Join-Path $dist 'Install-Lumi.exe') -Force
+Copy-Item -LiteralPath $setupExe -Destination (Join-Path $dist 'Uninstall-Lumi.exe') -Force
 
 $publish = Join-Path $repo 'dist\publish'
 New-Item -ItemType Directory -Force -Path $publish | Out-Null
-Copy-Item -LiteralPath $setupExe -Destination (Join-Path $publish 'LumiSetup.exe') -Force
-$zip = Join-Path $repo 'dist\LumiSetup-win.zip'
-if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory($publish, $zip)
+Copy-Item -LiteralPath $setupExe -Destination (Join-Path $publish 'Install-Lumi.exe') -Force
+Copy-Item -LiteralPath $removeExe -Destination (Join-Path $publish 'Uninstall-Lumi.exe') -Force
 Write-Output ('Built ' + $setupExe)
+Write-Output ('Built ' + $removeExe)

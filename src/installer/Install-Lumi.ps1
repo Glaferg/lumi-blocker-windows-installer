@@ -22,7 +22,11 @@ if ($env:LUMI_ALLOW_UNSIGNED -eq '1') { $AllowUnsignedOllamaSetup = $true }
 if ($env:LUMI_UI -eq '1') {
     try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}
 }
-$script:LumiHome = Split-Path -Parent $MyInvocation.MyCommand.Path
+if ($env:LUMI_HOME -and (Test-Path -LiteralPath (Join-Path $env:LUMI_HOME 'lib'))) {
+    $script:LumiHome = $env:LUMI_HOME
+} else {
+    $script:LumiHome = Split-Path -Parent $MyInvocation.MyCommand.Path
+}
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 } catch {}
@@ -77,9 +81,21 @@ function Copy-LumiPayload {
     Copy-LumiFile -From (Join-Path (Get-LumiShareDir) 'consent.txt') -To (Join-Path $Destination 'consent.txt')
     Copy-LumiFile -From (Join-Path (Get-LumiShareDir) 'bring-a-tab-back.txt') -To (Join-Path $Destination 'bring-a-tab-back.txt')
     Copy-LumiFile -From (Join-Path (Get-LumiShareDir) 'firefox-command.json') -To (Join-Path $Destination 'firefox-command.json')
-    if ($env:LUMI_SETUP_EXE -and (Test-Path -LiteralPath $env:LUMI_SETUP_EXE)) {
-        Copy-LumiFile -From $env:LUMI_SETUP_EXE -To (Join-Path $Destination 'LumiSetup.exe')
-    }
+    $installExe = Resolve-LumiProgram -EnvName 'LUMI_INSTALL_EXE' -FileName 'Install-Lumi.exe'
+    if (-not $installExe) { $installExe = Resolve-LumiProgram -EnvName 'LUMI_SETUP_EXE' -FileName 'LumiSetup.exe' }
+    $uninstallExe = Resolve-LumiProgram -EnvName 'LUMI_UNINSTALL_EXE' -FileName 'Uninstall-Lumi.exe'
+    if (-not $uninstallExe) { $uninstallExe = $installExe }
+    if ($installExe) { Copy-LumiFile -From $installExe -To (Join-Path $Destination 'Install-Lumi.exe') }
+    if ($uninstallExe) { Copy-LumiFile -From $uninstallExe -To (Join-Path $Destination 'Uninstall-Lumi.exe') }
+}
+
+function Resolve-LumiProgram {
+    param([string]$EnvName, [string]$FileName)
+    $fromEnv = [Environment]::GetEnvironmentVariable($EnvName)
+    if ($fromEnv -and (Test-Path -LiteralPath $fromEnv)) { return $fromEnv }
+    $beside = Join-Path $script:LumiHome $FileName
+    if (Test-Path -LiteralPath $beside) { return $beside }
+    return $null
 }
 
 function Save-LumiShot {
@@ -257,43 +273,27 @@ function Install-LumiShortcuts {
     param([string]$Root)
     $programs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
     if (-not (Test-Path -LiteralPath $programs)) { return }
+    $install = Join-Path $Root 'Install-Lumi.exe'
+    $uninstall = Join-Path $Root 'Uninstall-Lumi.exe'
+    if (-not (Test-Path -LiteralPath $install)) { return }
+    if (-not (Test-Path -LiteralPath $uninstall)) { $uninstall = $install }
+    Remove-LumiShortcuts
     $shell = New-Object -ComObject WScript.Shell
-    $exe = Join-Path $Root 'LumiSetup.exe'
-    $useExe = Test-Path -LiteralPath $exe
-    $setup = $shell.CreateShortcut((Join-Path $programs 'Lumi Setup.lnk'))
-    if ($useExe) {
-        $setup.TargetPath = $exe
-        $setup.Arguments = '-InstallRoot "' + $Root + '"'
-    } else {
-        $setup.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-        $setup.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File "' + (Join-Path $Root 'Install-Lumi.ps1') + '" -InstallRoot "' + $Root + '"'
-    }
-    $setup.WorkingDirectory = $Root
-    $setup.WindowStyle = 1
-    $setup.Description = 'Set up Lumi'
-    $setup.Save()
-    $remove = $shell.CreateShortcut((Join-Path $programs 'Remove Lumi.lnk'))
-    $remove.TargetPath = $setup.TargetPath
-    if ($useExe) {
-        $remove.Arguments = '/uninstall -InstallRoot "' + $Root + '"'
-    } else {
-        $remove.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $Root 'Install-Lumi.ps1') + '" -Uninstall -InstallRoot "' + $Root + '"'
-    }
-    $remove.WorkingDirectory = $Root
-    $remove.WindowStyle = 1
-    $remove.Description = 'Remove Lumi'
-    $remove.Save()
-    $removeAll = $shell.CreateShortcut((Join-Path $programs 'Remove Lumi and Ollama.lnk'))
-    $removeAll.TargetPath = $setup.TargetPath
-    if ($useExe) {
-        $removeAll.Arguments = '/uninstall /remove-ollama -InstallRoot "' + $Root + '"'
-    } else {
-        $removeAll.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $Root 'Install-Lumi.ps1') + '" -Uninstall -RemoveOllama -InstallRoot "' + $Root + '"'
-    }
-    $removeAll.WorkingDirectory = $Root
-    $removeAll.WindowStyle = 1
-    $removeAll.Description = 'Remove Lumi, and Ollama if Lumi installed it'
-    $removeAll.Save()
+    New-LumiShortcut -Shell $shell -Programs $programs -Name 'Install Lumi.lnk' -Target $install -Arguments ('-InstallRoot "' + $Root + '"') -Description 'Set up Lumi' -Root $Root
+    New-LumiShortcut -Shell $shell -Programs $programs -Name 'Uninstall Lumi.lnk' -Target $uninstall -Arguments ('-InstallRoot "' + $Root + '"') -Description 'Remove Lumi' -Root $Root
+    New-LumiShortcut -Shell $shell -Programs $programs -Name 'Uninstall Lumi and Ollama.lnk' -Target $uninstall -Arguments ('/remove-ollama -InstallRoot "' + $Root + '"') -Description 'Remove Lumi, and Ollama if Lumi installed it' -Root $Root
+}
+
+function New-LumiShortcut {
+    param($Shell, [string]$Programs, [string]$Name, [string]$Target, [string]$Arguments, [string]$Description, [string]$Root)
+    $link = $Shell.CreateShortcut((Join-Path $Programs $Name))
+    $link.TargetPath = $Target
+    $link.Arguments = $Arguments
+    $link.WorkingDirectory = $Root
+    $link.WindowStyle = 1
+    $link.Description = $Description
+    $link.IconLocation = $Target + ',0'
+    $link.Save()
 }
 
 function Invoke-LumiSetup {
@@ -584,6 +584,7 @@ if ($MyInvocation.InvocationName -ne '.') {
         [Console]::Out.WriteLine('Lumi could not finish. Close this window and run setup again.')
         $code = 1
     }
+    if ($env:LUMI_HOSTED -eq '1') { return $code }
     try { $host.SetShouldExit($code) } catch {}
     exit $code
 }
