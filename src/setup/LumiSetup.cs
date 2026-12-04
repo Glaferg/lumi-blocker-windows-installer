@@ -347,10 +347,10 @@ static class LumiSetup
             sma = Assembly.LoadFrom(dll);
         }
         Type psType = sma.GetType("System.Management.Automation.PowerShell");
-        object ps = psType.GetMethod("Create", Type.EmptyTypes).Invoke(null, null);
+        object ps = FindMethod(psType, "Create").Invoke(null, null);
         try
         {
-            psType.GetMethod("AddCommand", new Type[] { typeof(string) }).Invoke(ps, new object[] { script });
+            FindMethod(psType, "AddCommand", typeof(string)).Invoke(ps, new object[] { script });
             MethodInfo addValue = null;
             foreach (MethodInfo method in psType.GetMethods())
             {
@@ -370,7 +370,7 @@ static class LumiSetup
                 addValue.Invoke(ps, new object[] { "AcceptConsent", true });
             }
             if (!string.IsNullOrEmpty(installRoot)) addValue.Invoke(ps, new object[] { "InstallRoot", installRoot });
-            object results = psType.GetMethod("Invoke", Type.EmptyTypes).Invoke(ps, null);
+            object results = FindMethod(psType, "Invoke").Invoke(ps, null);
             int code = 1;
             IEnumerable list = results as IEnumerable;
             if (list != null)
@@ -397,6 +397,28 @@ static class LumiSetup
             IDisposable disposable = ps as IDisposable;
             if (disposable != null) disposable.Dispose();
         }
+    }
+
+    static MethodInfo FindMethod(Type type, string name, params Type[] types)
+    {
+        if (types == null) types = new Type[0];
+        foreach (MethodInfo method in type.GetMethods())
+        {
+            if (method.Name != name || method.IsGenericMethodDefinition) continue;
+            ParameterInfo[] parameters = method.GetParameters();
+            if (parameters.Length != types.Length) continue;
+            bool match = true;
+            for (int i = 0; i < types.Length; i++)
+            {
+                if (parameters[i].ParameterType != types[i])
+                {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) return method;
+        }
+        throw new MissingMethodException(type.FullName, name);
     }
 
     static string EnsurePackage()

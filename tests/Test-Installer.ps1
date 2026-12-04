@@ -249,6 +249,42 @@ function Assert-LumiBlue {
     }
 }
 
+function Assert-PrimaryPill {
+    param([string]$Path)
+    Add-Type -AssemblyName System.Drawing
+    $bmp = [System.Drawing.Bitmap]::FromFile($Path)
+    try {
+        $minX = $bmp.Width
+        $minY = $bmp.Height
+        $maxX = -1
+        $maxY = -1
+        $count = 0
+        $top = [Math]::Max(0, $bmp.Height - 160)
+        for ($y = $top; $y -lt $bmp.Height; $y++) {
+            for ($x = 0; $x -lt $bmp.Width; $x++) {
+                $color = $bmp.GetPixel($x, $y)
+                if ($color.R -eq 106 -and $color.G -eq 140 -and $color.B -eq 175) {
+                    $count++
+                    if ($x -lt $minX) { $minX = $x }
+                    if ($y -lt $minY) { $minY = $y }
+                    if ($x -gt $maxX) { $maxX = $x }
+                    if ($y -gt $maxY) { $maxY = $y }
+                }
+            }
+        }
+        if ($count -lt 200) { throw 'The primary button was not filled.' }
+        $width = $maxX - $minX + 1
+        $height = $maxY - $minY + 1
+        if ($height -lt 16 -or $width -lt $height) { throw 'The primary button is not a pill.' }
+        $beside = $bmp.GetPixel([Math]::Max(0, $minX - 6), [int](($minY + $maxY) / 2))
+        if ($beside.R -ne 30 -or $beside.G -ne 34 -or $beside.B -ne 42) {
+            throw ('Primary button edge was ' + $beside.R + ',' + $beside.G + ',' + $beside.B)
+        }
+    } finally {
+        $bmp.Dispose()
+    }
+}
+
 function Assert-Pixel {
     param([string]$Path, [int]$X, [int]$Y, [int]$Red, [int]$Green, [int]$Blue, [string]$Message)
     Add-Type -AssemblyName System.Drawing
@@ -317,8 +353,7 @@ try {
     }
     Assert-Pixel -Path $consentShot -X 30 -Y 220 -Red 30 -Green 34 -Blue 42 -Message 'Setup window background'
     Assert-Pixel -Path $removeShot -X 30 -Y 220 -Red 30 -Green 34 -Blue 42 -Message 'Remove window background'
-    Assert-Pixel -Path $consentShot -X 316 -Y 588 -Red 30 -Green 34 -Blue 42 -Message 'Primary button corner'
-    Assert-Pixel -Path $consentShot -X 332 -Y 608 -Red 106 -Green 140 -Blue 175 -Message 'Primary button fill'
+    Assert-PrimaryPill -Path $consentShot
     Assert-LumiBlue -Path $consentShot
     Assert-LumiBlue -Path $removeShot
     $zone = "[ZoneTransfer]`r`nZoneId=3`r`n"
