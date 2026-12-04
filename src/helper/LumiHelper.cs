@@ -78,6 +78,10 @@ class Program
             {
                 return Classify(ser, settings, msg);
             }
+            if (action == "getInstallStatus" || action == "installStatus")
+            {
+                return InstallStatus(ser);
+            }
             var unknown = new Dictionary<string, object>();
             unknown["ok"] = false;
             unknown["error"] = "unknown-action";
@@ -88,6 +92,40 @@ class Program
             Log("handle " + ex.GetType().Name);
             return "{\"ok\":false,\"error\":\"helper-error\"}";
         }
+    }
+
+    static string InstallStatus(JavaScriptSerializer ser)
+    {
+        var ok = new Dictionary<string, object>();
+        ok["ok"] = true;
+        ok["name"] = "lumi_focus";
+        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumi", "install-status.json");
+        ok["screen"] = "";
+        ok["step"] = 0;
+        ok["total"] = 5;
+        ok["title"] = "";
+        ok["detail"] = "";
+        if (File.Exists(path))
+        {
+            try
+            {
+                var status = ser.Deserialize<Dictionary<string, object>>(File.ReadAllText(path));
+                if (status != null)
+                {
+                    if (status.ContainsKey("screen") && status["screen"] != null) ok["screen"] = status["screen"].ToString();
+                    if (status.ContainsKey("step") && status["step"] != null) ok["step"] = status["step"];
+                    if (status.ContainsKey("total") && status["total"] != null) ok["total"] = status["total"];
+                    if (status.ContainsKey("title") && status["title"] != null) ok["title"] = status["title"].ToString();
+                    if (status.ContainsKey("detail") && status["detail"] != null) ok["detail"] = status["detail"].ToString();
+                    if (status.ContainsKey("pct") && status["pct"] != null) ok["pct"] = status["pct"];
+                }
+            }
+            catch (Exception)
+            {
+                ok["detail"] = "";
+            }
+        }
+        return ser.Serialize(ok);
     }
 
     static string Classify(JavaScriptSerializer ser, Dictionary<string, object> settings, Dictionary<string, object> msg)

@@ -453,6 +453,10 @@ try {
     Assert-True ($log.Contains('Step 5 of 5')) 'Step 5 was not recorded.'
     Assert-True ($log.Contains('Checking that Lumi can talk to Gemma')) 'The model check step was not recorded.'
     Assert-True ($log.Contains('api/show')) 'The model check did not run.'
+    $browserStatus = [System.IO.File]::ReadAllText((Join-Path $root 'install-status.json')) | ConvertFrom-Json
+    Assert-True ($browserStatus.screen -eq 'complete') 'The browser was not told that setup finished.'
+    Assert-True ([int]$browserStatus.step -eq 5) 'The browser was not told the last step.'
+    Assert-True ([int]$browserStatus.total -eq 5) 'The browser was not told how many steps there are.'
     Assert-True ($log.Contains('VERYSILENT')) 'Program output was not kept in the log.'
     Assert-True ($log.Contains('pull lumi-ci-tiny')) 'Model download output was not kept in the log.'
     Assert-True ((Get-Content -LiteralPath (Join-Path $ollamaDir 'setup-count.txt') -Raw).Trim() -eq '1') 'Ollama setup did not run once.'
@@ -474,6 +478,9 @@ try {
 
     $ping = Send-NativeMessage -Exe $helperPath -Json '{"action":"getSettings"}'
     Assert-True ($ping.ok -eq $true) 'Helper did not answer.'
+    $installStatus = Send-NativeMessage -Exe $helperPath -Json '{"action":"getInstallStatus"}'
+    Assert-True ($installStatus.ok -eq $true) 'Helper did not report the installer step.'
+    Assert-True ([string]$installStatus.screen -eq 'complete') 'Helper did not tell the browser that setup finished.'
     Assert-True ($ping.shortcut -eq 'Ctrl+Alt+S') 'Helper shortcut is not Ctrl+Alt+S.'
     Assert-True ($ping.mode -eq 'thorough') 'Helper mode is not Thorough.'
     Assert-True ($ping.fallbackMode -eq 'balanced') 'Helper fallback is not Balanced.'

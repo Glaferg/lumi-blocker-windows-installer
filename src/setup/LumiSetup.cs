@@ -397,6 +397,26 @@ sealed class LumiWindow : Form
         secondary.Visible = true;
     }
 
+    static void WriteBrowserStatus(string screenName, int step, int total, string titleText, string detailText)
+    {
+        try
+        {
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumi");
+            Directory.CreateDirectory(dir);
+            string json = "{\"screen\":\"" + Json(screenName) + "\",\"step\":" + step + ",\"total\":" + total
+                + ",\"title\":\"" + Json(titleText) + "\",\"detail\":\"" + Json(detailText)
+                + "\",\"updated\":\"" + DateTime.UtcNow.ToString("o") + "\"}";
+            File.WriteAllText(Path.Combine(dir, "install-status.json"), json);
+        }
+        catch (Exception) { }
+    }
+
+    static string Json(string value)
+    {
+        if (value == null) return "";
+        return value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "").Replace("\n", "\\n");
+    }
+
     public void ShowScreen(string which)
     {
         screen = which;
@@ -419,6 +439,7 @@ sealed class LumiWindow : Form
         }
         if (which == "complete")
         {
+            WriteBrowserStatus("complete", 5, 5, "Installation Complete!", "");
             face.Image = happy != null ? happy : active;
             title.Text = "Installation Complete!";
             detail.Text = "";
@@ -428,6 +449,7 @@ sealed class LumiWindow : Form
         }
         if (which == "ready")
         {
+            WriteBrowserStatus("ready", 5, 5, "Ready.", "Press Ctrl+Alt+S to bring back the last tab.");
             face.Image = active != null ? active : happy;
             title.Text = "Ready.";
             detail.Text = "Press Ctrl+Alt+S to bring back the last tab.";
@@ -453,6 +475,7 @@ sealed class LumiWindow : Form
         }
         if (which == "working")
         {
+            WriteBrowserStatus("working", 1, 5, "Getting ready", "");
             face.Image = dashed != null ? dashed : active;
             primary.Visible = false;
             secondary.Visible = false;
@@ -464,6 +487,7 @@ sealed class LumiWindow : Form
     void ShowTalk()
     {
         screen = "ask";
+        WriteBrowserStatus("ask", 0, 5, "May I set this up?", "Ollama, an app for running AI models, and Gemma, a small language model");
         face.Image = active != null ? active : resting;
         bar.Visible = false;
         primary.Visible = true;

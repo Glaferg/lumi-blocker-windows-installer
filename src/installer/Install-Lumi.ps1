@@ -96,11 +96,45 @@ function Write-LumiUi {
     try { [Console]::Out.Flush() } catch {}
 }
 
+function Write-LumiInstallStatus {
+    param(
+        [string]$Screen,
+        [int]$Step = 0,
+        [int]$Total = 5,
+        [string]$Title = '',
+        [string]$Detail = '',
+        $Pct = $null
+    )
+    $dict = New-Object 'System.Collections.Generic.Dictionary[string,object]'
+    $dict['screen'] = [string]$Screen
+    $dict['step'] = $Step
+    $dict['total'] = $Total
+    $dict['title'] = [string]$Title
+    $dict['detail'] = [string]$Detail
+    if ($null -ne $Pct) { $dict['pct'] = [int]$Pct }
+    $dict['updated'] = [DateTime]::UtcNow.ToString('o')
+    $targets = New-Object 'System.Collections.Generic.List[string]'
+    if ($InstallRoot) { [void]$targets.Add((Join-Path $InstallRoot 'install-status.json')) }
+    if ($env:LOCALAPPDATA) {
+        $wellKnown = Join-Path $env:LOCALAPPDATA 'Lumi\install-status.json'
+        if (-not $targets.Contains($wellKnown)) { [void]$targets.Add($wellKnown) }
+    }
+    foreach ($path in $targets) {
+        $dir = Split-Path -Parent $path
+        if ($dir -and -not (Test-Path -LiteralPath $dir)) {
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+        }
+        try { Write-LumiJsonFile -Object $dict -Path $path } catch { Write-LumiLog 'status not written' }
+    }
+}
+
 function Set-LumiStep {
     param([int]$Number, [string]$Text, [string]$Detail, [string]$ShotName)
     $label = 'Step ' + $Number + ' of 5'
     Write-LumiLog ('STEP ' + $label + ' ' + $Text)
     Write-LumiUi -Kind 'step' -One $label -Two $Text -Three $Detail
+    $script:LumiStatusStep = $Number
+    Write-LumiInstallStatus -Screen 'working' -Step $Number -Total 5 -Title $Text -Detail $Detail
     $frame = @{
         Phase = 'working'
         StepLabel = $label
@@ -124,6 +158,11 @@ function Update-LumiStepDetail {
     $step = ''
     if ($script:LumiStepFrame.ContainsKey('Step')) { $step = [string]$script:LumiStepFrame.Step }
     Write-LumiUi -Kind 'detail' -One $label -Two $step -Three $Detail
+    $pct = $null
+    if ($Detail -match '(\d+)\s*%') { $pct = [int]$Matches[1] }
+    $current = 0
+    if ($script:LumiStatusStep) { $current = [int]$script:LumiStatusStep }
+    Write-LumiInstallStatus -Screen 'working' -Step $current -Total 5 -Title $step -Detail $Detail -Pct $pct
     if ($Silent -or -not $script:LumiForm) { return }
     Update-LumiForm -Frame $script:LumiStepFrame
 }
@@ -189,6 +228,7 @@ function Show-LumiTrouble {
         ErrorOpacity = 1
     }
     Write-LumiUi -Kind 'error' -One $Message -Two $hint -Three ''
+    Write-LumiInstallStatus -Screen 'error' -Step 0 -Total 5 -Title $Message -Detail $hint
     Save-LumiShot -Name ($ShotName + '-fade') -Frame $fading
     Save-LumiShot -Name $ShotName -Frame $settled
     if ($Silent -or -not $script:LumiForm) { return }
@@ -519,6 +559,7 @@ function Invoke-LumiSetup {
             }
         }
 
+        Write-LumiInstallStatus -Screen 'complete' -Step 5 -Total 5 -Title 'Installation complete' -Detail '' -Pct 100
         Publish-LumiResult -Ok $true -Code 0 -Message $messages.Success -Warnings @($warnings.ToArray())
         return 0
     } catch {

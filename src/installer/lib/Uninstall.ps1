@@ -114,6 +114,12 @@ function Uninstall-LumiProduct {
     if (Test-Path -LiteralPath $InstallRoot) {
         $removed = Remove-LumiTree -Path $InstallRoot
     }
+    if ($removed -and $env:LOCALAPPDATA) {
+        $statusFile = Join-Path $env:LOCALAPPDATA 'Lumi\install-status.json'
+        if (Test-Path -LiteralPath $statusFile) {
+            Remove-Item -LiteralPath $statusFile -Force -ErrorAction SilentlyContinue
+        }
+    }
     if (-not $removed) { $warning = $messages.RemoveLocked }
     $result = @{
         ok = [bool]$removed
