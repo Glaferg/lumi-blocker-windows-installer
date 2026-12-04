@@ -159,6 +159,7 @@ Assert-True ($setupUi.Contains('an app for running AI models')) 'Ollama is not e
 Assert-True ($setupUi.Contains('a small language model')) 'Gemma is not explained.'
 Assert-True ($setupUi.Contains('Not now')) 'There is no gentle way to decline.'
 Assert-True ($setupUi.Contains('Installation Complete!')) 'The completion screen is missing.'
+Assert-True ($setupUi.Contains('kicker.Text = one')) 'The installer does not show the current step.'
 Assert-True ($setupUi.Contains('Lumi.Resting')) 'The setup window does not use the Lumi icon.'
 $installerText = [System.IO.File]::ReadAllText((Join-Path $repo 'src\installer\Install-Lumi.ps1'))
 Assert-True (-not $installerText.Contains('RunAs')) 'Installer asks for administrator.'

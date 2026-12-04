@@ -281,11 +281,11 @@ sealed class LumiWindow : Form
         face.BackColor = this.BackColor;
         face.Image = active != null ? active : resting;
 
-        kicker = MakeLabel(12f, Color.FromArgb(229, 233, 240), 176, 1);
+        kicker = MakeLabel(13f, Color.FromArgb(106, 140, 175), 176, 28);
         kicker.Visible = false;
-        title = MakeLabel(20f, Color.FromArgb(229, 233, 240), 180, 110);
+        title = MakeLabel(20f, Color.FromArgb(229, 233, 240), 208, 90);
         title.Font = new Font("Segoe UI", 20f, FontStyle.Bold);
-        detail = MakeLabel(13f, Color.FromArgb(153, 157, 165), 300, 220);
+        detail = MakeLabel(13f, Color.FromArgb(153, 157, 165), 308, 200);
 
         bar = new ProgressBar();
         bar.Location = new Point(160, 530);
@@ -420,6 +420,8 @@ sealed class LumiWindow : Form
     public void ShowScreen(string which)
     {
         screen = which;
+        kicker.Visible = false;
+        kicker.Text = "";
         bar.Visible = false;
         primary.Visible = true;
         title.Font = new Font("Segoe UI", 20f, FontStyle.Bold);
@@ -477,6 +479,8 @@ sealed class LumiWindow : Form
         {
             WriteBrowserStatus("working", 1, 5, "Getting ready", "");
             face.Image = dashed != null ? dashed : active;
+            kicker.Visible = true;
+            kicker.Text = "Step 1 of 5";
             primary.Visible = false;
             secondary.Visible = false;
             return;
@@ -557,13 +561,16 @@ sealed class LumiWindow : Form
         ShowScreen("working");
         if (uninstall)
         {
+            kicker.Visible = false;
+            kicker.Text = "";
             title.Text = "Removing Lumi";
             detail.Text = "This only changes this Windows user.";
         }
         else
         {
-            title.Text = "Getting ready";
-            detail.Text = "Saving Lumi on this computer";
+            kicker.Text = "Step 1 of 5";
+            title.Text = "Saving Lumi on this computer";
+            detail.Text = "";
         }
         pump.Start();
         bool doUninstall = uninstall;
@@ -626,10 +633,13 @@ sealed class LumiWindow : Form
             if (kind == "step" || kind == "detail")
             {
                 if (dashed != null) face.Image = dashed;
-                title.Text = uninstall ? "Removing Lumi" : "Getting ready";
-                string note = two;
-                if (three.Length > 0) note = (two.Length > 0 ? two + "\n" : "") + three;
-                if (note.Length > 0) detail.Text = note;
+                if (one.Length > 0)
+                {
+                    kicker.Visible = true;
+                    kicker.Text = one;
+                }
+                if (two.Length > 0) title.Text = two;
+                if (three.Length > 0) detail.Text = three;
                 int percent = FindPercent(three);
                 if (percent >= 0)
                 {
