@@ -154,8 +154,10 @@ Assert-True (-not $buildText.Contains('wscript.exe')) 'Setup still launches thro
 $setupUi = [System.IO.File]::ReadAllText((Join-Path $repo 'src\setup\LumiSetup.cs'))
 Assert-True ($setupUi.Contains('FormBorderStyle.FixedSingle')) 'The setup window has no title bar.'
 Assert-True ($setupUi.Contains('Remove Lumi from this computer?')) 'The remove window was not refreshed.'
-Assert-True ($setupUi.Contains('Things to know')) 'The Thorough installer opening is missing.'
-Assert-True ($setupUi.Contains('Your data stays on your computer.')) 'The privacy screen is missing.'
+Assert-True ($setupUi.Contains('May I set this up?')) 'The last permission ask is missing.'
+Assert-True ($setupUi.Contains('an app for running AI models')) 'Ollama is not explained.'
+Assert-True ($setupUi.Contains('a small language model')) 'Gemma is not explained.'
+Assert-True ($setupUi.Contains('Not now')) 'There is no gentle way to decline.'
 Assert-True ($setupUi.Contains('Installation Complete!')) 'The completion screen is missing.'
 Assert-True ($setupUi.Contains('Lumi.Resting')) 'The setup window does not use the Lumi icon.'
 $installerText = [System.IO.File]::ReadAllText((Join-Path $repo 'src\installer\Install-Lumi.ps1'))

@@ -230,7 +230,6 @@ sealed class LumiWindow : Form
     Bitmap happy;
     Bitmap active;
     Bitmap dashed;
-    int intro;
     string screen;
     Thread worker;
     int exitCode;
@@ -464,30 +463,14 @@ sealed class LumiWindow : Form
 
     void ShowTalk()
     {
-        screen = "talk";
+        screen = "ask";
         face.Image = active != null ? active : resting;
         bar.Visible = false;
         primary.Visible = true;
         detail.ForeColor = Color.FromArgb(153, 157, 165);
-        if (intro <= 0)
-        {
-            title.Text = "Things to know";
-            detail.Text = "I'll install my brain on your device. It takes 4GB.\nIt's a model called Gemma.\nIt allows me to notice webpages that look productive, but are actually distracting.";
-            primary.Text = "Press Enter to continue";
-            PlaceButtons(false);
-            return;
-        }
-        if (intro == 1)
-        {
-            title.Text = "Your data stays on your computer.";
-            detail.Text = "I read page titles, searches and some page text to decide what's distracting.\nThat goes only to Gemma and Lumi's helper app, both on this computer. Never to us.\nIf something goes wrong, please tell my developer. Otherwise they will never know.";
-            primary.Text = "Press Enter to continue";
-            PlaceButtons(false);
-            return;
-        }
-        title.Text = "I'll set up Gemma on this computer.";
-        detail.Text = "This installs Ollama, the free app that runs Gemma here, and gets Gemma ready.\nIt lets Lumi talk to Gemma, and nothing else on this computer changes.\nYou can remove it later.";
-        primary.Text = "Yes, set it up";
+        title.Text = "May I set this up?";
+        detail.Text = "This will install Ollama, an app for running AI models, and Gemma, a small language model.\nThey stay on this computer. Nothing else here changes.\nYou can say not now, and you can remove them later.";
+        primary.Text = "Yes, install";
         secondary.Text = "Not now";
         PlaceButtons(true);
     }
@@ -503,12 +486,6 @@ sealed class LumiWindow : Form
         {
             if (exitCode == 0 && screen == "error") exitCode = 1;
             Close();
-            return;
-        }
-        if (!uninstall && !started && intro < 2)
-        {
-            intro++;
-            ShowTalk();
             return;
         }
         Begin();

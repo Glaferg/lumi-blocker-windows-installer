@@ -9,7 +9,7 @@ It is meant for someone who does not have developer tools installed. It does not
 1. Right-click the zip and choose **Extract All**.
 2. Double-click **LumiSetup.exe**. It is one program, with a normal window you can move.
 3. Windows may say it does not recognize the app. That is expected: Lumi is not signed yet. Choose **More info**, then **Run anyway**. If you see "Do you want to run this file?", choose **Run**.
-4. Read the short note and choose **Continue**.
+4. Lumi asks once more before it installs anything. It will install Ollama, an app for running AI models, and Gemma, a small language model. Choose **Yes, install**, or **Not now**.
 5. Wait. The window names each step. Longer program output is saved in the Lumi folder, not shown on screen. Ollama is a download of about 1.9 GB and Gemma about 3 GB.
 6. When Firefox asks to add **Lumi Focus**, choose **Add**.
 7. When you see a blue Lumi and **Close this tab and let's get started!**, close the window and open Firefox.
@@ -44,7 +44,7 @@ Nothing is sent to Lumi. Page titles are not written to the helper log.
 
 ## Shared consent
 
-The wording in `share/consent.txt` is what the Windows window shows before it downloads anything. A Mac installer should show that same file. This repository does not contain the Mac installer, so there was nothing there to patch.
+`share/consent.txt` is the shared note about what Thorough mode does. The Windows window asks once more, in its own words, before it installs Ollama and Gemma. A Mac installer can show the shared note. This repository does not contain the Mac installer.
 
 ## Helper defaults
 
