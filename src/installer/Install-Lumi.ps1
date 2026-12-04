@@ -19,6 +19,9 @@ $ErrorActionPreference = 'Stop'
 if ($env:LUMI_SILENT -eq '1') { $Silent = $true }
 if ($env:LUMI_ACCEPT -eq '1') { $AcceptConsent = $true }
 if ($env:LUMI_ALLOW_UNSIGNED -eq '1') { $AllowUnsignedOllamaSetup = $true }
+if ($env:LUMI_UI -eq '1') {
+    try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}
+}
 $script:LumiHome = Split-Path -Parent $MyInvocation.MyCommand.Path
 try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -74,6 +77,9 @@ function Copy-LumiPayload {
     Copy-LumiFile -From (Join-Path (Get-LumiShareDir) 'consent.txt') -To (Join-Path $Destination 'consent.txt')
     Copy-LumiFile -From (Join-Path (Get-LumiShareDir) 'bring-a-tab-back.txt') -To (Join-Path $Destination 'bring-a-tab-back.txt')
     Copy-LumiFile -From (Join-Path (Get-LumiShareDir) 'firefox-command.json') -To (Join-Path $Destination 'firefox-command.json')
+    if ($env:LUMI_SETUP_EXE -and (Test-Path -LiteralPath $env:LUMI_SETUP_EXE)) {
+        Copy-LumiFile -From $env:LUMI_SETUP_EXE -To (Join-Path $Destination 'LumiSetup.exe')
+    }
 }
 
 function Save-LumiShot {
@@ -82,10 +88,19 @@ function Save-LumiShot {
     Save-LumiPng -Path (Join-Path $script:ShotDir ($Name + '.png')) -Frame $Frame
 }
 
+function Write-LumiUi {
+    param([string]$Kind, [string]$One, [string]$Two, [string]$Three)
+    if ($env:LUMI_UI -ne '1') { return }
+    $safe = { param($s) if (-not $s) { return '' }; return (($s -replace '\|', '/') -replace "`r|`n", ' ') }
+    [Console]::Out.WriteLine('LUMIUI|' + $Kind + '|' + (& $safe $One) + '|' + (& $safe $Two) + '|' + (& $safe $Three))
+    try { [Console]::Out.Flush() } catch {}
+}
+
 function Set-LumiStep {
     param([int]$Number, [string]$Text, [string]$Detail, [string]$ShotName)
     $label = 'Step ' + $Number + ' of 5'
     Write-LumiLog ('STEP ' + $label + ' ' + $Text)
+    Write-LumiUi -Kind 'step' -One $label -Two $Text -Three $Detail
     $frame = @{
         Phase = 'working'
         StepLabel = $label
@@ -104,6 +119,11 @@ function Update-LumiStepDetail {
     param([string]$Detail)
     if (-not $script:LumiStepFrame) { return }
     $script:LumiStepFrame.Detail = $Detail
+    $label = ''
+    if ($script:LumiStepFrame.ContainsKey('StepLabel')) { $label = [string]$script:LumiStepFrame.StepLabel }
+    $step = ''
+    if ($script:LumiStepFrame.ContainsKey('Step')) { $step = [string]$script:LumiStepFrame.Step }
+    Write-LumiUi -Kind 'detail' -One $label -Two $step -Three $Detail
     if ($Silent -or -not $script:LumiForm) { return }
     Update-LumiForm -Frame $script:LumiStepFrame
 }
@@ -168,6 +188,7 @@ function Show-LumiTrouble {
         ErrorHint = $hint
         ErrorOpacity = 1
     }
+    Write-LumiUi -Kind 'error' -One $Message -Two $hint -Three ''
     Save-LumiShot -Name ($ShotName + '-fade') -Frame $fading
     Save-LumiShot -Name $ShotName -Frame $settled
     if ($Silent -or -not $script:LumiForm) { return }
@@ -197,23 +218,40 @@ function Install-LumiShortcuts {
     $programs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
     if (-not (Test-Path -LiteralPath $programs)) { return }
     $shell = New-Object -ComObject WScript.Shell
+    $exe = Join-Path $Root 'LumiSetup.exe'
+    $useExe = Test-Path -LiteralPath $exe
     $setup = $shell.CreateShortcut((Join-Path $programs 'Lumi Setup.lnk'))
-    $setup.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $setup.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File "' + (Join-Path $Root 'Install-Lumi.ps1') + '" -InstallRoot "' + $Root + '"'
+    if ($useExe) {
+        $setup.TargetPath = $exe
+        $setup.Arguments = '-InstallRoot "' + $Root + '"'
+    } else {
+        $setup.TargetPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        $setup.Arguments = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -File "' + (Join-Path $Root 'Install-Lumi.ps1') + '" -InstallRoot "' + $Root + '"'
+    }
     $setup.WorkingDirectory = $Root
-    $setup.WindowStyle = 7
+    $setup.WindowStyle = 1
     $setup.Description = 'Set up Lumi'
     $setup.Save()
     $remove = $shell.CreateShortcut((Join-Path $programs 'Remove Lumi.lnk'))
     $remove.TargetPath = $setup.TargetPath
-    $remove.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $Root 'Install-Lumi.ps1') + '" -Uninstall -InstallRoot "' + $Root + '"'
+    if ($useExe) {
+        $remove.Arguments = '/uninstall -InstallRoot "' + $Root + '"'
+    } else {
+        $remove.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $Root 'Install-Lumi.ps1') + '" -Uninstall -InstallRoot "' + $Root + '"'
+    }
     $remove.WorkingDirectory = $Root
+    $remove.WindowStyle = 1
     $remove.Description = 'Remove Lumi'
     $remove.Save()
     $removeAll = $shell.CreateShortcut((Join-Path $programs 'Remove Lumi and Ollama.lnk'))
     $removeAll.TargetPath = $setup.TargetPath
-    $removeAll.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $Root 'Install-Lumi.ps1') + '" -Uninstall -RemoveOllama -InstallRoot "' + $Root + '"'
+    if ($useExe) {
+        $removeAll.Arguments = '/uninstall /remove-ollama -InstallRoot "' + $Root + '"'
+    } else {
+        $removeAll.Arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + (Join-Path $Root 'Install-Lumi.ps1') + '" -Uninstall -RemoveOllama -InstallRoot "' + $Root + '"'
+    }
     $removeAll.WorkingDirectory = $Root
+    $removeAll.WindowStyle = 1
     $removeAll.Description = 'Remove Lumi, and Ollama if Lumi installed it'
     $removeAll.Save()
 }
@@ -230,6 +268,7 @@ function Invoke-LumiSetup {
         if (Test-Path -LiteralPath $InstallRoot) {
             Start-LumiLog -Path (Join-Path $InstallRoot 'logs\uninstall.log')
         }
+        Write-LumiUi -Kind 'step' -One '' -Two 'Removing Lumi' -Three ''
         $code = Uninstall-LumiProduct -InstallRoot $InstallRoot -RemoveOllama:$RemoveOllama -ResultPath $ResultPath -Product $product
         if ($code -eq 0) { Write-LumiUser 'Lumi has been removed.' }
         else { Write-LumiUser $messages.RemoveLocked }

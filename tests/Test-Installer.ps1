@@ -249,6 +249,20 @@ $layout = Get-LumiLayout
 
 try {
     New-Item -ItemType Directory -Force -Path $work | Out-Null
+    $setupExe = Join-Path $repo 'dist\LumiSetup.exe'
+    Assert-True (Test-Path -LiteralPath $setupExe) 'LumiSetup.exe was not built.'
+    $shotDir = Join-Path $repo 'tests\out\screenshots'
+    New-Item -ItemType Directory -Force -Path $shotDir | Out-Null
+    $consentShot = Join-Path $shotDir 'exe-consent.png'
+    $removeShot = Join-Path $shotDir 'exe-remove.png'
+    & $setupExe /draw consent $consentShot
+    if ($LASTEXITCODE -ne 0) { throw 'The setup window did not draw.' }
+    & $setupExe /draw remove $removeShot
+    if ($LASTEXITCODE -ne 0) { throw 'The remove window did not draw.' }
+    Assert-Pixel -Path $consentShot -X 40 -Y 120 -Red 30 -Green 34 -Blue 42 -Message 'Setup window background'
+    Assert-Pixel -Path $removeShot -X 40 -Y 120 -Red 30 -Green 34 -Blue 42 -Message 'Remove window background'
+    Assert-GentleBitmap -Path $consentShot
+    Assert-GentleBitmap -Path $removeShot
     $fakeDir = Join-Path $work 'fakes'
     New-Item -ItemType Directory -Force -Path $fakeDir | Out-Null
     $fakeSetup = Join-Path $fakeDir 'OllamaSetup.exe'

@@ -6,8 +6,8 @@ It is meant for someone who does not have developer tools installed. It does not
 
 ## For testers
 
-1. Right-click the zip and choose **Extract All**. Opening the file from inside the zip will not work.
-2. Open the new folder and double-click **Install Lumi**.
+1. Right-click the zip and choose **Extract All**.
+2. Double-click **LumiSetup.exe**. It is one program, with a normal window you can move.
 3. Windows may say it does not recognize the app. That is expected: Lumi is not signed yet. Choose **More info**, then **Run anyway**. If you see "Do you want to run this file?", choose **Run**.
 4. Read the short note and choose **Continue**.
 5. Wait. The window names each step. Longer program output is saved in the Lumi folder, not shown on screen. Ollama is a download of about 1.9 GB and Gemma about 3 GB.
@@ -24,11 +24,11 @@ Setup picks the newest signed Lumi Focus add-on from the [Lumi releases page](ht
 
 - **SmartScreen, "Windows protected your PC":** choose **More info**, then **Run anyway**. The warning appears because Lumi is not signed with a paid certificate yet.
 - **Windows Security (Defender):** it can occasionally flag a small unsigned helper such as `LumiHelper.exe`. If it does, open Windows Security, then Protection history, and choose Allow, then run setup again.
-- **PowerShell:** setup starts PowerShell with its own settings, so you do not need to change any execution policy.
+- **PowerShell:** you do not need to change any execution policy. Double-click `LumiSetup.exe`.
 
 To bring back the last tab Lumi closed, press **Ctrl+Alt+S**. Firefox can also bring it back with **Ctrl+Shift+T**. If Ctrl+Alt+S does nothing, the note in the Lumi folder explains how to set it in Firefox. On some versions that shortcut belongs to the Debugger while developer tools are open.
 
-To remove Lumi, open the Start menu and choose **Remove Lumi**. That removes Lumi's files and its Firefox registration. Ollama stays, because you might use it for something else. **Remove Lumi and Ollama** also removes Ollama, but only if Lumi installed it. Then remove the Lumi Focus add-on in Firefox (`about:addons`).
+To remove Lumi, open the Start menu and choose **Remove Lumi**. The same program opens, with a short question before it removes anything. That removes Lumi's files and its Firefox registration. Ollama stays, because you might use it for something else. **Remove Lumi and Ollama** also removes Ollama, but only if Lumi installed it. Then remove the Lumi Focus add-on in Firefox (`about:addons`).
 
 Running setup again is safe. It keeps choices you already made and does not download the model a second time.
 

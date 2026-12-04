@@ -148,9 +148,13 @@ Assert-True ($ollamaText.Contains('Downloading Gemma...')) 'Gemma progress text 
 Assert-True ($ollamaText.Contains('DoEvents')) 'The window can freeze during a download.'
 Assert-True ($ollamaText.Contains('BeginInvoke')) 'Downloads still block the window.'
 $buildText = [System.IO.File]::ReadAllText((Join-Path $repo 'build\Build-Installer.ps1'))
-Assert-True ($buildText.Contains('-WindowStyle Hidden')) 'The installer console stays visible.'
-Assert-True ($buildText.Contains('wscript.exe')) 'The installer does not hide its console.'
-Assert-True ($buildText.Contains('shell.Run command, 0, False')) 'The hidden launcher can leave a console behind.'
+Assert-True ($buildText.Contains('/target:winexe')) 'Setup is not a Windows program.'
+Assert-True ($buildText.Contains('LumiSetup.cs')) 'The setup program is not compiled.'
+Assert-True (-not $buildText.Contains('wscript.exe')) 'Setup still launches through a script host.'
+$setupUi = [System.IO.File]::ReadAllText((Join-Path $repo 'src\setup\LumiSetup.cs'))
+Assert-True ($setupUi.Contains('FormBorderStyle.FixedSingle')) 'The setup window has no title bar.'
+Assert-True ($setupUi.Contains('Remove Lumi from this computer?')) 'The remove window was not refreshed.'
+Assert-True ($setupUi.Contains('Lumi.Resting')) 'The setup window does not use the Lumi icon.'
 $installerText = [System.IO.File]::ReadAllText((Join-Path $repo 'src\installer\Install-Lumi.ps1'))
 Assert-True (-not $installerText.Contains('RunAs')) 'Installer asks for administrator.'
 Assert-True (-not $installerText.Contains('requireAdministrator')) 'Installer requires administrator.'

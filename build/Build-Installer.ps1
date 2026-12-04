@@ -21,34 +21,38 @@ Get-ChildItem -LiteralPath (Join-Path $repo 'share') -File | ForEach-Object {
 $helperOut = Join-Path $dist 'LumiHelper.exe'
 Invoke-Csc -Output $helperOut -Sources @((Join-Path $repo 'src\helper\LumiHelper.cs')) -References @('System.Web.Extensions.dll')
 
-$cmd = Join-Path $dist 'Install Lumi.cmd'
-$lines = @(
-    '@echo off',
-    'cd /d "%~dp0"',
-    'if not exist "%~dp0Launch-Lumi.vbs" (',
-    '  powershell.exe -NoProfile -Command "(New-Object -ComObject WScript.Shell).Popup(''Please right-click the Install Lumi zip, choose Extract All, then open Install Lumi from the new folder.'',0,''Lumi'',64) | Out-Null"',
-    '  exit /b 1',
-    ')',
-    'wscript.exe //nologo "%~dp0Launch-Lumi.vbs"',
-    'exit /b 0',
-    ''
-)
-[System.IO.File]::WriteAllText($cmd, ($lines -join "`r`n"))
+$payload = Join-Path $repo 'dist\payload.zip'
+if (Test-Path -LiteralPath $payload) { Remove-Item -LiteralPath $payload -Force }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory($dist, $payload)
 
-$vbs = Join-Path $dist 'Launch-Lumi.vbs'
-$vbsLines = @(
-    'Set shell = CreateObject("WScript.Shell")',
-    'Set fso = CreateObject("Scripting.FileSystemObject")',
-    'folder = fso.GetParentFolderName(WScript.ScriptFullName)',
-    'folder = Replace(folder, "''", "''''")',
-    'command = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -STA -Command ""$ErrorActionPreference=''Continue''; Set-Location -LiteralPath ''" & folder & "''; Get-ChildItem -LiteralPath . -Recurse -File | Unblock-File; & ''.\Install-Lumi.ps1''"""',
-    'shell.Run command, 0, False',
-    ''
+$setupExe = Join-Path $repo 'dist\LumiSetup.exe'
+$csc = Get-CscPath
+$zipDll = Join-Path (Split-Path -Parent $csc) 'System.IO.Compression.FileSystem.dll'
+$cscArgs = @(
+    '/nologo', '/optimize+', '/target:winexe', '/platform:anycpu', '/utf8output',
+    ('/win32icon:' + (Join-Path $repo 'share\brand\lumi.ico')),
+    ('/win32manifest:' + (Join-Path $repo 'src\setup\app.manifest')),
+    ('/out:' + $setupExe),
+    ('/r:System.Windows.Forms.dll'),
+    ('/r:System.Drawing.dll'),
+    ('/r:' + $zipDll),
+    ('/resource:' + $payload + ',Lumi.Payload'),
+    ('/resource:' + (Join-Path $repo 'share\brand\resting-128.png') + ',Lumi.Resting'),
+    ('/resource:' + (Join-Path $repo 'share\brand\happy-128.png') + ',Lumi.Happy'),
+    ('/resource:' + (Join-Path $repo 'share\brand\active-128.png') + ',Lumi.Active'),
+    ('/resource:' + (Join-Path $repo 'share\consent.txt') + ',Lumi.Consent'),
+    (Join-Path $repo 'src\setup\LumiSetup.cs')
 )
-[System.IO.File]::WriteAllText($vbs, ($vbsLines -join "`r`n"))
+& $csc @cscArgs
+if ($LASTEXITCODE -ne 0) { throw 'LumiSetup.exe did not compile.' }
+Copy-Item -LiteralPath $setupExe -Destination (Join-Path $dist 'LumiSetup.exe') -Force
 
+$publish = Join-Path $repo 'dist\publish'
+New-Item -ItemType Directory -Force -Path $publish | Out-Null
+Copy-Item -LiteralPath $setupExe -Destination (Join-Path $publish 'LumiSetup.exe') -Force
 $zip = Join-Path $repo 'dist\LumiSetup-win.zip'
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::CreateFromDirectory($dist, $zip)
-Write-Output ('Built ' + $dist)
+[System.IO.Compression.ZipFile]::CreateFromDirectory($publish, $zip)
+Write-Output ('Built ' + $setupExe)
