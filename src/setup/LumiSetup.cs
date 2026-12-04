@@ -229,6 +229,9 @@ sealed class LumiWindow : Form
     Bitmap resting;
     Bitmap happy;
     Bitmap active;
+    Bitmap dashed;
+    int intro;
+    string screen;
     Thread worker;
     int exitCode;
     bool started;
@@ -269,21 +272,24 @@ sealed class LumiWindow : Form
         resting = LoadBitmap("Lumi.Resting");
         happy = LoadBitmap("Lumi.Happy");
         active = LoadBitmap("Lumi.Active");
+        dashed = DrawDashedFace();
 
         face = new PictureBox();
-        face.Size = new Size(160, 160);
-        face.Location = new Point(180, 28);
+        face.Size = new Size(128, 128);
+        face.Location = new Point(196, 36);
         face.SizeMode = PictureBoxSizeMode.Zoom;
         face.BackColor = this.BackColor;
         face.Image = active != null ? active : resting;
 
-        kicker = MakeLabel(12f, Color.FromArgb(163, 190, 140), 200, 28);
-        title = MakeLabel(18f, Color.FromArgb(229, 233, 240), 236, 72);
-        detail = MakeLabel(11f, Color.FromArgb(163, 190, 140), 318, 88);
+        kicker = MakeLabel(12f, Color.FromArgb(229, 233, 240), 176, 1);
+        kicker.Visible = false;
+        title = MakeLabel(20f, Color.FromArgb(229, 233, 240), 180, 110);
+        title.Font = new Font("Segoe UI", 20f, FontStyle.Bold);
+        detail = MakeLabel(13f, Color.FromArgb(153, 157, 165), 300, 220);
 
         bar = new ProgressBar();
-        bar.Location = new Point(60, 420);
-        bar.Size = new Size(400, 18);
+        bar.Location = new Point(160, 530);
+        bar.Size = new Size(200, 6);
         bar.Style = ProgressBarStyle.Continuous;
         bar.Minimum = 0;
         bar.Maximum = 100;
@@ -299,9 +305,9 @@ sealed class LumiWindow : Form
             catch (Exception) { }
         };
 
-        primary = MakeButton("Continue", true);
+        primary = MakeButton("Press Enter to continue", true);
         secondary = MakeButton("Not now", false);
-        primary.Click += delegate { Begin(); };
+        primary.Click += delegate { OnPrimary(); };
         secondary.Click += delegate { Cancel(); };
         this.Controls.Add(face);
         this.Controls.Add(kicker);
@@ -334,75 +340,173 @@ sealed class LumiWindow : Form
     {
         Button button = new Button();
         button.Text = text;
-        button.Font = new Font("Segoe UI", 12f);
+        button.Font = new Font("Segoe UI", 14f);
         button.FlatStyle = FlatStyle.Flat;
-        button.FlatAppearance.BorderSize = filled ? 0 : 1;
-        button.FlatAppearance.BorderColor = Color.FromArgb(163, 190, 140);
-        button.BackColor = filled ? Color.FromArgb(106, 140, 175) : Color.FromArgb(30, 34, 42);
-        button.ForeColor = filled ? Color.FromArgb(229, 233, 240) : Color.FromArgb(163, 190, 140);
-        button.Size = new Size(180, 40);
+        button.FlatAppearance.BorderSize = 0;
+        button.BackColor = Color.FromArgb(30, 34, 42);
+        button.ForeColor = filled ? Color.FromArgb(229, 233, 240) : Color.FromArgb(153, 157, 165);
+        button.Size = new Size(280, 36);
         button.TabStop = true;
+        button.Cursor = Cursors.Hand;
         return button;
+    }
+
+    static Bitmap DrawDashedFace()
+    {
+        Bitmap bmp = new Bitmap(128, 128);
+        using (Graphics g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(Color.Transparent);
+            Color ink = Color.FromArgb(97, 110, 136);
+            using (Pen ring = new Pen(ink, 8f))
+            {
+                ring.DashStyle = System.Drawing.Drawing2D.DashStyle.Dash;
+                ring.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                ring.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                g.DrawEllipse(ring, 10, 10, 108, 108);
+            }
+            using (Pen eye = new Pen(ink, 16f))
+            {
+                eye.StartCap = System.Drawing.Drawing2D.LineCap.Round;
+                eye.EndCap = System.Drawing.Drawing2D.LineCap.Round;
+                g.DrawLine(eye, 44, 36, 56, 56);
+                g.DrawLine(eye, 78, 28, 89, 46);
+            }
+        }
+        return bmp;
+    }
+
+    void PlaceButtons(bool two)
+    {
+        if (!two)
+        {
+            primary.Size = new Size(320, 36);
+            primary.Location = new Point(100, 580);
+            secondary.Visible = false;
+            return;
+        }
+        primary.Size = new Size(200, 36);
+        secondary.Size = new Size(160, 36);
+        primary.Location = new Point(70, 580);
+        secondary.Location = new Point(280, 580);
+        secondary.Visible = true;
     }
 
     public void ShowScreen(string which)
     {
+        screen = which;
         bar.Visible = false;
         primary.Visible = true;
-        secondary.Visible = true;
-        kicker.Text = "";
+        title.Font = new Font("Segoe UI", 20f, FontStyle.Bold);
+        title.ForeColor = Color.FromArgb(229, 233, 240);
+        detail.ForeColor = Color.FromArgb(153, 157, 165);
         if (which == "remove")
         {
-            face.Image = resting != null ? resting : active;
+            face.Image = active != null ? active : resting;
             title.Text = removeOllama ? "Remove Lumi and Ollama?" : "Remove Lumi from this computer?";
             detail.Text = removeOllama
                 ? "Lumi's files go away. Ollama goes away too, if Lumi installed it."
                 : "Lumi's files and its Firefox registration go away. Ollama stays.";
             primary.Text = "Remove";
             secondary.Text = "Not now";
-            primary.Location = new Point(60, 580);
-            secondary.Location = new Point(280, 580);
+            PlaceButtons(true);
+            return;
+        }
+        if (which == "complete")
+        {
+            face.Image = happy != null ? happy : active;
+            title.Text = "Installation Complete!";
+            detail.Text = "";
+            primary.Text = "Press Enter to continue";
+            PlaceButtons(false);
             return;
         }
         if (which == "ready")
         {
-            face.Image = happy != null ? happy : active;
-            kicker.Text = "";
-            title.Text = "Close this tab and let's get started!";
+            face.Image = active != null ? active : happy;
+            title.Text = "Ready.";
             detail.Text = "Press Ctrl+Alt+S to bring back the last tab.";
             primary.Text = "Close";
-            secondary.Visible = false;
-            primary.Location = new Point(170, 580);
+            PlaceButtons(false);
             return;
         }
         if (which == "removed")
         {
-            face.Image = happy != null ? happy : resting;
+            face.Image = happy != null ? happy : active;
             title.Text = "Lumi has been removed.";
             detail.Text = removeOllama ? "Ollama was removed too, if Lumi had installed it." : "Ollama is still on this computer.";
             primary.Text = "Close";
-            secondary.Visible = false;
-            primary.Location = new Point(170, 580);
+            PlaceButtons(false);
             return;
         }
         if (which == "error")
         {
             face.Image = resting != null ? resting : active;
             primary.Text = "Close";
-            secondary.Visible = false;
-            primary.Location = new Point(170, 580);
+            PlaceButtons(false);
             return;
         }
+        if (which == "working")
+        {
+            face.Image = dashed != null ? dashed : active;
+            primary.Visible = false;
+            secondary.Visible = false;
+            return;
+        }
+        ShowTalk();
+    }
+
+    void ShowTalk()
+    {
+        screen = "talk";
         face.Image = active != null ? active : resting;
-        title.Font = new Font("Segoe UI", 11f);
-        title.Location = new Point(36, 188);
-        title.Size = new Size(448, 360);
-        title.Text = ReadConsent();
-        detail.Text = "";
-        primary.Text = "Continue";
+        bar.Visible = false;
+        primary.Visible = true;
+        detail.ForeColor = Color.FromArgb(153, 157, 165);
+        if (intro <= 0)
+        {
+            title.Text = "Things to know";
+            detail.Text = "I'll install my brain on your device. It takes 4GB.\nIt's a model called Gemma.\nIt allows me to notice webpages that look productive, but are actually distracting.";
+            primary.Text = "Press Enter to continue";
+            PlaceButtons(false);
+            return;
+        }
+        if (intro == 1)
+        {
+            title.Text = "Your data stays on your computer.";
+            detail.Text = "I read page titles, searches and some page text to decide what's distracting.\nThat goes only to Gemma and Lumi's helper app, both on this computer. Never to us.\nIf something goes wrong, please tell my developer. Otherwise they will never know.";
+            primary.Text = "Press Enter to continue";
+            PlaceButtons(false);
+            return;
+        }
+        title.Text = "I'll set up Gemma on this computer.";
+        detail.Text = "This installs Ollama, the free app that runs Gemma here, and gets Gemma ready.\nIt lets Lumi talk to Gemma, and nothing else on this computer changes.\nYou can remove it later.";
+        primary.Text = "Yes, set it up";
         secondary.Text = "Not now";
-        primary.Location = new Point(60, 580);
-        secondary.Location = new Point(280, 580);
+        PlaceButtons(true);
+    }
+
+    void OnPrimary()
+    {
+        if (screen == "complete")
+        {
+            ShowScreen("ready");
+            return;
+        }
+        if (finished || screen == "ready" || screen == "removed" || screen == "error")
+        {
+            if (exitCode == 0 && screen == "error") exitCode = 1;
+            Close();
+            return;
+        }
+        if (!uninstall && !started && intro < 2)
+        {
+            intro++;
+            ShowTalk();
+            return;
+        }
+        Begin();
     }
 
     static string ReadConsent()
@@ -444,25 +548,16 @@ sealed class LumiWindow : Form
         }
         if (started) return;
         started = true;
-        title.Font = new Font("Segoe UI", 18f);
-        title.Location = new Point(36, 236);
-        title.Size = new Size(448, 72);
-        primary.Visible = false;
-        secondary.Visible = false;
-        bar.Visible = true;
-        bar.Style = ProgressBarStyle.Marquee;
+        ShowScreen("working");
         if (uninstall)
         {
-            face.Image = resting != null ? resting : active;
             title.Text = "Removing Lumi";
             detail.Text = "This only changes this Windows user.";
         }
         else
         {
-            face.Image = active != null ? active : resting;
-            kicker.Text = "Step 1 of 5";
-            title.Text = "Saving Lumi on this computer";
-            detail.Text = "";
+            title.Text = "Getting ready";
+            detail.Text = "Saving Lumi on this computer";
         }
         pump.Start();
         bool doUninstall = uninstall;
@@ -524,12 +619,15 @@ sealed class LumiWindow : Form
             string three = parts.Length > 4 ? parts[4] : "";
             if (kind == "step" || kind == "detail")
             {
-                if (one.Length > 0) kicker.Text = one;
-                if (two.Length > 0) title.Text = two;
-                detail.Text = three;
+                if (dashed != null) face.Image = dashed;
+                title.Text = uninstall ? "Removing Lumi" : "Getting ready";
+                string line = two;
+                if (three.Length > 0) line = (two.Length > 0 ? two + "\n" : "") + three;
+                if (line.Length > 0) detail.Text = line;
                 int percent = FindPercent(three);
                 if (percent >= 0)
                 {
+                    bar.Visible = true;
                     bar.Style = ProgressBarStyle.Continuous;
                     if (percent > 100) percent = 100;
                     bar.Value = percent;
@@ -553,7 +651,7 @@ sealed class LumiWindow : Form
                 pump.Stop();
                 bar.Visible = false;
                 if (code == 0 && uninstall) ShowScreen("removed");
-                else if (code == 0) ShowScreen("ready");
+                else if (code == 0) ShowScreen("complete");
                 else if (!title.Text.StartsWith("We can") && !title.Text.StartsWith("Lumi set") && !title.Text.StartsWith("Balanced") && !title.Text.StartsWith("Ollama can") && !title.Text.StartsWith("The download"))
                 {
                     ShowScreen("error");
@@ -586,6 +684,7 @@ sealed class LumiWindow : Form
         if (resting != null) resting.Dispose();
         if (happy != null) happy.Dispose();
         if (active != null) active.Dispose();
+        if (dashed != null) dashed.Dispose();
         base.OnFormClosed(e);
     }
 }
