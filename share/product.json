@@ -1,0 +1,35 @@
+{
+  "version": "1.1.0",
+  "productName": "Lumi",
+  "extensionName": "Lumi Focus",
+  "nativeHostName": "lumi_focus",
+  "installFolderName": "Lumi",
+  "model": "gemma3:4b",
+  "ollamaSetupUrl": "https://github.com/ollama/ollama/releases/download/v0.40.21/OllamaSetup.exe",
+  "ollamaOrigin": "moz-extension://*",
+  "ollamaBaseUrl": "http://127.0.0.1:11434",
+  "minFirefoxMajor": 142,
+  "completionHoldSeconds": 4,
+  "completionFadeSeconds": 2,
+  "readyText": "Close this tab and let's get started!",
+  "steps": {
+    "save": "Saving Lumi on this computer",
+    "ollamaCheck": "Checking Ollama",
+    "ollamaApp": "Downloading Ollama",
+    "start": "Starting Ollama",
+    "model": "Getting Gemma ready",
+    "talk": "Checking that Lumi can talk to Gemma"
+  },
+  "colors": {
+    "background": "#1E222A",
+    "cream": "#E5E9F0",
+    "sage": "#A3BE8C",
+    "accent": "#6A8CAF",
+    "readyText": "#D5DBE4"
+  },
+  "extensionId": "firefox-ctl@gabriel.local",
+  "addonReleasesApi": "https://api.github.com/repos/Glaferg/lumi-blocker/releases?per_page=15",
+  "minFreeGbForOllama": 9,
+  "minFreeGbForModel": 5,
+  "addonRepo": "Glaferg/lumi-blocker"
+}

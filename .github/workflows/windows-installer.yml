@@ -1,0 +1,62 @@
+name: Windows installer
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install-uninstall:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build installer
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File build\Build-Installer.ps1
+
+      - name: Install, verify, and uninstall
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File tests\Test-Installer.ps1
+
+      - name: Check the two programs
+        if: success()
+        shell: powershell
+        run: |
+          $root = Get-Location
+          foreach ($name in @('Install-Lumi.exe', 'Uninstall-Lumi.exe')) {
+            $path = Join-Path $root ('dist\' + $name)
+            if (-not (Test-Path -LiteralPath $path)) { throw ('Missing ' + $name) }
+            if ((Get-Item -LiteralPath $path).Length -lt 100000) { throw ($name + ' is too small to be the program.') }
+          }
+          $bad = @(Get-ChildItem -LiteralPath (Join-Path $root 'dist\publish') -Recurse -File | Where-Object { $_.Extension -in @('.zip', '.cmd', '.vbs', '.ps1') })
+          if ($bad.Count -gt 0) { throw ('The published folder still has a script or a zip: ' + ($bad.Name -join ', ')) }
+
+      - name: Upload Install-Lumi.exe
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Install-Lumi.exe
+          path: dist/Install-Lumi.exe
+          if-no-files-found: error
+
+      - name: Upload Uninstall-Lumi.exe
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Uninstall-Lumi.exe
+          path: dist/Uninstall-Lumi.exe
+          if-no-files-found: error
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: tests/out/
+          if-no-files-found: ignore
