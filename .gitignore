@@ -1,0 +1,16 @@
+vm-setup/*.iso
+vm-setup/*.dmg
+vm-setup/*.vdi
+vm-setup/Lumi-Windows/
+vm-setup/VirtualBox*.dmg
+vm-setup/Win11*.iso
+vm-setup/payload/
+vm-setup/serve/
+vm-setup/artifacts/
+vm-setup/mem/
+vm-setup/shots/
+vm-setup/guest-password.txt
+vm-setup/*.txt
+vm-setup/headless-proof.png
+vm-setup/SHA256SUMS
+*.vbox-extpack
