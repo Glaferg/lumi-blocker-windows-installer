@@ -104,13 +104,14 @@ if ($Mode -eq 'Workaround') {
     $viaProcess = Invoke-LumiExe -Exe $oldRemove -Label 'old uninstall, process-only Bypass in a window' -ExeArgs @('/silent') -ExtraEnv @{ PSExecutionPolicyPreference = 'Bypass' }
     Write-Step ('process-only workaround: exit ' + $viaProcess.Exit + ' blocked=' + (Test-Blocked $viaProcess))
     # 2. The saved per-user setting.
-    Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force
+    Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force -ErrorAction SilentlyContinue
+    Assert-True ((Get-ExecutionPolicy -Scope CurrentUser) -eq 'RemoteSigned') 'CurrentUser was not set.'
     try {
         Show-Policy
         $viaUser = Invoke-LumiExe -Exe $oldRemove -Label 'old uninstall, CurrentUser RemoteSigned' -ExeArgs @('/silent')
         Write-Step ('CurrentUser RemoteSigned workaround: exit ' + $viaUser.Exit + ' blocked=' + (Test-Blocked $viaUser))
     } finally {
-        Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Undefined -Force
+        Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Undefined -Force -ErrorAction SilentlyContinue
     }
     Write-Step ('After undo, CurrentUser is: ' + (Get-ExecutionPolicy -Scope CurrentUser))
     $afterUndo = Invoke-LumiExe -Exe $oldRemove -Label 'old uninstall, after undo' -ExeArgs @('/silent')
@@ -121,22 +122,37 @@ if ($Mode -eq 'Workaround') {
 }
 
 if ($Mode -eq 'GroupPolicy') {
-    # Simulate an administrator rule that turns scripts off. Group Policy writes these values.
+    # Simulate administrator rules. Group Policy writes these registry values; Windows PowerShell reads
+    # them as the MachinePolicy scope, which beats every other scope, including a process-only Bypass.
     $key = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\PowerShell'
-    New-Item -Path $key -Force | Out-Null
-    Set-ItemProperty -Path $key -Name EnableScripts -Value 0 -Type DWord
-    try {
-        Write-Step ('Policy list with the administrator rule:')
-        Show-Policy
-        Assert-True ((Get-ExecutionPolicy -Scope MachinePolicy) -eq 'Restricted') 'The simulated administrator rule did not register as MachinePolicy.'
-        $gp = Invoke-LumiExe -Exe $newRemove -Label 'new uninstall under administrator rule' -ExeArgs @('/silent')
-        Assert-True ($gp.Exit -eq 1) ('Expected exit 1 under an administrator rule, got ' + $gp.Exit)
-        Assert-True ($gp.Err -match 'Scripts are turned off on this computer') ('No clear message on stderr: ' + $gp.Err)
-        Assert-True ($gp.Err -notmatch 'Exception') 'The message still shows a stack trace.'
-        Assert-True ($gp.Log -match 'EnableScripts=0') ('The log does not name the administrator rule: ' + $gp.Log)
-        Write-Step 'Confirmed: an administrator rule gives the plain message and exit 1.'
-    } finally {
+    $variants = @(
+        @{ Name = 'AllSigned'; Enable = 1; Level = 'AllSigned'; Required = $true },
+        @{ Name = 'scripts disabled'; Enable = 0; Level = $null; Required = $false }
+    )
+    foreach ($variant in $variants) {
         Remove-Item -Path $key -Recurse -Force -ErrorAction SilentlyContinue
+        New-Item -Path $key -Force | Out-Null
+        Set-ItemProperty -Path $key -Name EnableScripts -Value $variant.Enable -Type DWord
+        if ($variant.Level) { Set-ItemProperty -Path $key -Name ExecutionPolicy -Value $variant.Level -Type String }
+        try {
+            Write-Step ('Administrator rule: ' + $variant.Name)
+            Show-Policy
+            $machine = (Get-ExecutionPolicy -Scope MachinePolicy).ToString()
+            Write-Step ('MachinePolicy reads as: ' + $machine)
+            if ($machine -eq 'Undefined') {
+                Assert-True (-not $variant.Required) 'The simulated administrator rule did not register as MachinePolicy.'
+                Write-Step 'This variant is not read by Windows PowerShell as a rule, so it is skipped.'
+                continue
+            }
+            $gp = Invoke-LumiExe -Exe $newRemove -Label ('new uninstall under administrator rule ' + $variant.Name) -ExeArgs @('/silent')
+            Assert-True ($gp.Exit -eq 1) ('Expected exit 1 under an administrator rule, got ' + $gp.Exit + ' ' + $gp.Err + $gp.Log)
+            Assert-True ($gp.Err -match 'Scripts are turned off on this computer') ('No clear message on stderr: ' + $gp.Err)
+            Assert-True ($gp.Err -notmatch 'Exception') 'The message still shows a stack trace.'
+            Assert-True ($gp.Log -match 'EnableScripts=') ('The log does not name the administrator rule: ' + $gp.Log)
+            Write-Step ('Confirmed: the administrator rule (' + $variant.Name + ') gives the plain message and exit 1.')
+        } finally {
+            Remove-Item -Path $key -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
     Write-Step ('MachinePolicy after cleanup: ' + (Get-ExecutionPolicy -Scope MachinePolicy))
 }
