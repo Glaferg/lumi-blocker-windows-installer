@@ -11,6 +11,8 @@ try { Set-ExecutionPolicy -Scope LocalMachine -ExecutionPolicy Restricted -Force
 try { Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Restricted -Force } catch { Write-Host 'Saved; this window keeps its own Bypass.' }
 Get-ExecutionPolicy -List | Format-Table | Out-String | Write-Host
 $zone = '[ZoneTransfer]' + [Environment]::NewLine + 'ZoneId=3' + [Environment]::NewLine
+# cmd.exe passes a comma list as one text
+$Files = @($Files | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 foreach ($file in $Files) {
     if (-not (Test-Path -LiteralPath $file)) { throw ('Missing ' + $file) }
     Set-Content -LiteralPath $file -Stream Zone.Identifier -Value $zone -Encoding ascii
