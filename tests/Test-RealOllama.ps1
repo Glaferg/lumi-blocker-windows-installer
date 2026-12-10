@@ -19,6 +19,9 @@ function Start-LumiExe {
     $psi.Arguments = $Arguments
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
+    # "powershell -ExecutionPolicy Bypass" hands Bypass to child programs through this variable.
+    # A person double-clicking the exe does not have it, so it must not reach Lumi here.
+    $null = $psi.EnvironmentVariables.Remove('PSExecutionPolicyPreference')
     return [System.Diagnostics.Process]::Start($psi)
 }
 
@@ -40,6 +43,11 @@ function Wait-LumiProgram {
 }
 
 Write-RealStep 'Real Ollama test started.'
+Get-ExecutionPolicy -List | Format-Table | Out-String | Write-Host
+if ($env:LUMI_EXPECT_RESTRICTED -eq '1') {
+    Assert-True ((Get-ExecutionPolicy -Scope LocalMachine) -eq 'Restricted') 'This run was meant to start with scripts turned off for the computer.'
+    Assert-True ((Get-ExecutionPolicy -Scope CurrentUser) -eq 'Restricted') 'This run was meant to start with scripts turned off for the user.'
+}
 
 $installExe = Join-Path $repo 'dist\Install-Lumi.exe'
 $removeExe = Join-Path $repo 'dist\Uninstall-Lumi.exe'

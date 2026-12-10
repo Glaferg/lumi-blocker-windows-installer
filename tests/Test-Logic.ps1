@@ -168,7 +168,10 @@ Assert-True ($setupUi.Contains('Lumi.Resting')) 'The setup window does not use t
 Assert-True ($setupUi.Contains('PillButton')) 'The buttons are not pill-shaped.'
 Assert-True ($setupUi.Contains('Local\Lumi.Setup.Window')) 'A second double-click can open another window.'
 Assert-True (-not $setupUi.Contains('powershell.exe')) 'Setup still starts PowerShell.'
-Assert-True (-not $setupUi.Contains('ExecutionPolicy')) 'Setup still bypasses the script policy.'
+Assert-True (-not $setupUi.Contains('-ExecutionPolicy')) 'Setup starts PowerShell with a policy switch.'
+Assert-True (-not $setupUi.Contains('Set-ExecutionPolicy')) 'Setup changes the computer script policy.'
+Assert-True (-not $setupUi.Contains('PSExecutionPolicyPreference')) 'Setup changes the process script policy variable.'
+Assert-True ($setupUi.Contains('InitialSessionState')) 'Setup does not give its own engine a script policy.'
 $installerText = [System.IO.File]::ReadAllText((Join-Path $repo 'src\installer\Install-Lumi.ps1'))
 Assert-True (-not $installerText.Contains('RunAs')) 'Installer asks for administrator.'
 Assert-True (-not $installerText.Contains('requireAdministrator')) 'Installer requires administrator.'

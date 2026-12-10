@@ -20,8 +20,15 @@ jobs:
         shell: powershell
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File build\Build-Installer.ps1
 
+      # Like a real Windows 11 PC: scripts are turned off, and the programs came from the internet.
+      - name: Turn scripts off for this computer and mark the programs as downloaded
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Set-RestrictedPolicy.ps1 -Files dist\Install-Lumi.exe,dist\Uninstall-Lumi.exe
+
       - name: Install real Ollama and Gemma, then remove them
-        shell: powershell
+        shell: cmd
+        env:
+          LUMI_EXPECT_RESTRICTED: '1'
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File tests\Test-RealOllama.ps1
 
       - name: Upload screenshots and logs
