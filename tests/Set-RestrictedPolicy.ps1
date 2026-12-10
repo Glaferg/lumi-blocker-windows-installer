@@ -7,8 +7,8 @@ param([string[]]$Files = @())
 $ErrorActionPreference = 'Stop'
 # The test process itself runs with a process-only Bypass, so Windows warns that the saved setting is
 # overridden here. The saved setting is still written; the checks below read it back.
-Set-ExecutionPolicy -Scope LocalMachine -ExecutionPolicy Restricted -Force -ErrorAction SilentlyContinue
-Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Restricted -Force -ErrorAction SilentlyContinue
+try { Set-ExecutionPolicy -Scope LocalMachine -ExecutionPolicy Restricted -Force } catch { Write-Host 'Saved; this window keeps its own Bypass.' }
+try { Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Restricted -Force } catch { Write-Host 'Saved; this window keeps its own Bypass.' }
 Get-ExecutionPolicy -List | Format-Table | Out-String | Write-Host
 $zone = '[ZoneTransfer]' + [Environment]::NewLine + 'ZoneId=3' + [Environment]::NewLine
 foreach ($file in $Files) {
