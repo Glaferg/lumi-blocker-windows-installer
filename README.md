@@ -25,6 +25,7 @@ Setup picks the newest signed Lumi Focus add-on from the [Lumi releases page](ht
 - **SmartScreen, "Windows protected your PC":** choose **More info**, then **Run anyway**. The warning appears because Lumi is not signed with a paid certificate yet.
 - **Windows Security (Defender):** it can occasionally flag a small unsigned helper such as `LumiHelper.exe`. If it does, open Windows Security, then Protection history, and choose Allow, then run setup again.
 - You do not need to open PowerShell or change an execution policy. Double-click `Install-Lumi.exe`.
+- **"Scripts are turned off on this computer":** an administrator rule (Group Policy) blocks PowerShell scripts and Lumi respects it. Ask whoever manages the computer to allow scripts, then run setup again. Without such a rule, the Windows default (scripts off) does not matter: the setup program lets its own engine run for that one run and changes nothing on the computer.
 
 To bring back the last tab Lumi closed, press **Ctrl+Alt+S**. Firefox can also bring it back with **Ctrl+Shift+T**. If Ctrl+Alt+S does nothing, the note in the Lumi folder explains how to set it in Firefox. On some versions that shortcut belongs to the Debugger while developer tools are open.
 
