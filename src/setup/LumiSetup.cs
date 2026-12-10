@@ -432,7 +432,7 @@ static class LumiSetup
     }
 
     // The engine runs inside this program. Its runspace is told, for this run only, to
-    // ignore the computer's script setting (the same as "powershell -ExecutionPolicy Bypass").
+    // ignore the computer's script setting (the same effect as starting PowerShell with its policy switch set to Bypass).
     // Nothing on the computer is changed. A rule set by an administrator (Group Policy)
     // still wins over this, and that case gets its own plain message.
     static object CreateEngineHost(Assembly sma, Type psType)
