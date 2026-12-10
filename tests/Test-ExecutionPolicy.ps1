@@ -71,7 +71,7 @@ function Test-Blocked {
     return ($Run.Log -match 'PSSecurityException' -or $Run.Log -match 'running scripts is disabled')
 }
 
-Show-Policy
+if ($Mode -ne 'GroupPolicy') { Show-Policy }
 
 if ($Mode -eq 'OldVsNew') {
     Assert-True ((Get-ExecutionPolicy -Scope LocalMachine) -eq 'Restricted') 'LocalMachine is not Restricted.'
@@ -104,14 +104,14 @@ if ($Mode -eq 'Workaround') {
     $viaProcess = Invoke-LumiExe -Exe $oldRemove -Label 'old uninstall, process-only Bypass in a window' -ExeArgs @('/silent') -ExtraEnv @{ PSExecutionPolicyPreference = 'Bypass' }
     Write-Step ('process-only workaround: exit ' + $viaProcess.Exit + ' blocked=' + (Test-Blocked $viaProcess))
     # 2. The saved per-user setting.
-    Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force -ErrorAction SilentlyContinue
+    try { Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned -Force } catch { Write-Step 'Saved; this window keeps its own Bypass.' }
     Assert-True ((Get-ExecutionPolicy -Scope CurrentUser) -eq 'RemoteSigned') 'CurrentUser was not set.'
     try {
         Show-Policy
         $viaUser = Invoke-LumiExe -Exe $oldRemove -Label 'old uninstall, CurrentUser RemoteSigned' -ExeArgs @('/silent')
         Write-Step ('CurrentUser RemoteSigned workaround: exit ' + $viaUser.Exit + ' blocked=' + (Test-Blocked $viaUser))
     } finally {
-        Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Undefined -Force -ErrorAction SilentlyContinue
+        try { Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy Undefined -Force } catch { Write-Step 'Saved; this window keeps its own Bypass.' }
     }
     Write-Step ('After undo, CurrentUser is: ' + (Get-ExecutionPolicy -Scope CurrentUser))
     $afterUndo = Invoke-LumiExe -Exe $oldRemove -Label 'old uninstall, after undo' -ExeArgs @('/silent')
@@ -136,8 +136,8 @@ if ($Mode -eq 'GroupPolicy') {
         if ($variant.Level) { Set-ItemProperty -Path $key -Name ExecutionPolicy -Value $variant.Level -Type String }
         try {
             Write-Step ('Administrator rule: ' + $variant.Name)
-            Show-Policy
-            $machine = (Get-ExecutionPolicy -Scope MachinePolicy).ToString()
+            # Read it in a fresh PowerShell: a running one keeps what it read when it started.
+            $machine = (& (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -Command '(Get-ExecutionPolicy -Scope MachinePolicy).ToString()' | Out-String).Trim()
             Write-Step ('MachinePolicy reads as: ' + $machine)
             if ($machine -eq 'Undefined') {
                 Assert-True (-not $variant.Required) 'The simulated administrator rule did not register as MachinePolicy.'
