@@ -24,8 +24,13 @@ function Write-Step {
 }
 
 function Invoke-LumiExe {
-    param([string]$Exe, [string]$Label, [string[]]$ExeArgs, [hashtable]$ExtraEnv)
+    param([string]$Exe, [string]$Label, [string[]]$ExeArgs, [hashtable]$ExtraEnv, [switch]$Seed)
     $root = Join-Path $env:TEMP ('lumi-policy-' + [Guid]::NewGuid().ToString('n'))
+    if ($Seed) {
+        # Something for the uninstall engine to remove, so a pass proves the engine really ran.
+        New-Item -ItemType Directory -Force -Path $root | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $root 'settings.json'), '{}')
+    }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $Exe
     $psi.Arguments = (($ExeArgs + @('-InstallRoot', ('"' + $root + '"'))) -join ' ')
@@ -85,15 +90,16 @@ if ($Mode -eq 'OldVsNew') {
     $oldI = Invoke-LumiExe -Exe $oldInstall -Label 'old install' -ExeArgs @('/silent')
     Assert-True ($oldI.Exit -ne 0) 'The OLD install program should fail under Restricted, but it exited 0.'
     Assert-True (Test-Blocked $oldI) ('The OLD install program failed, but not with the script-policy error. Log: ' + $oldI.Log)
-    $oldU = Invoke-LumiExe -Exe $oldRemove -Label 'old uninstall' -ExeArgs @('/silent')
+    $oldU = Invoke-LumiExe -Exe $oldRemove -Label 'old uninstall' -ExeArgs @('/silent') -Seed
     Assert-True ($oldU.Exit -ne 0) 'The OLD uninstall program should fail under Restricted, but it exited 0.'
     Assert-True (Test-Blocked $oldU) ('The OLD uninstall program failed, but not with the script-policy error. Log: ' + $oldU.Log)
     Write-Step 'Confirmed: the old build fails under Restricted with the script-policy error.'
 
-    $newU = Invoke-LumiExe -Exe $newRemove -Label 'new uninstall' -ExeArgs @('/silent')
+    $newU = Invoke-LumiExe -Exe $newRemove -Label 'new uninstall' -ExeArgs @('/silent') -Seed
     Assert-True (-not (Test-Blocked $newU)) ('The NEW uninstall program was blocked by the script policy. ' + $newU.Log + $newU.Err)
     Assert-True ($newU.Exit -eq 0) ('The NEW uninstall program failed. exit=' + $newU.Exit + ' ' + $newU.Log + $newU.Err)
-    Assert-True (Test-Path -LiteralPath (Join-Path $newU.Root 'logs')) 'The NEW uninstall program never ran the engine (no log folder).'
+    Assert-True (-not (Test-Path -LiteralPath $newU.Root)) 'The NEW uninstall program exited 0 but did not remove the install folder, so the engine did not run.'
+    Assert-True (Test-Path -LiteralPath (Join-Path $oldU.Root 'settings.json')) 'The OLD uninstall program should have left the install folder alone.'
     Write-Step 'Confirmed: the new uninstall program runs the engine under Restricted.'
     Write-Step 'The new install program is proven by the real Ollama end-to-end job, which runs under the same Restricted state.'
 }
