@@ -1,0 +1,61 @@
+name: Execution policy
+
+# A real Windows 11 PC ships with script running turned off (Restricted). The setup programs
+# host PowerShell inside themselves, so they must still work there. GitHub's runners are
+# permissive, so this job puts the runner in the strict state first.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: execution-policy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  restricted:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout this branch
+        uses: actions/checkout@v4
+
+      - name: Checkout the last build before the fix
+        uses: actions/checkout@v4
+        with:
+          ref: dcfc62aa05406204278a60ece842b8a3e8fe3503
+          path: old
+
+      - name: Build the new programs and the old programs
+        shell: cmd
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File build\Build-Installer.ps1 || exit /b 1
+          cd old
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File build\Build-Installer.ps1 || exit /b 1
+
+      - name: Turn scripts off for this computer and mark the programs as downloaded
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Set-RestrictedPolicy.ps1 -Files dist\Install-Lumi.exe,dist\Uninstall-Lumi.exe,old\dist\Install-Lumi.exe,old\dist\Uninstall-Lumi.exe
+
+      - name: Old programs fail and new programs run, under Restricted
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Test-ExecutionPolicy.ps1 -Mode OldVsNew
+
+      - name: Workarounds for the old programs
+        if: always()
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Test-ExecutionPolicy.ps1 -Mode Workaround
+
+      - name: An administrator rule gives a plain message
+        if: always()
+        shell: cmd
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\Test-ExecutionPolicy.ps1 -Mode GroupPolicy
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: execution-policy
+          path: tests/out/
+          if-no-files-found: ignore

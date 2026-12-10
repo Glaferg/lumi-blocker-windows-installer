@@ -312,6 +312,16 @@ static class LumiSetup
             }
             return InvokeScript(script, uninstall, removeOllama, installRoot);
         }
+        catch (PolicyBlockedException blocked)
+        {
+            if (onLine != null) onLine("LUMIUI|error|" + PolicyBlockedTitle + "|" + PolicyBlockedDetail + "|");
+            else
+            {
+                try { oldErr.WriteLine(PolicyBlockedTitle + " " + PolicyBlockedDetail); } catch (Exception) { }
+            }
+            WriteEngineLog(installRoot, "Blocked by a computer-wide script rule. " + DescribePolicyRules() + Environment.NewLine + blocked.InnerException);
+            return 1;
+        }
         catch (Exception ex)
         {
             if (onLine != null) onLine("LUMIUI|error|Lumi could not finish. Run setup again.|" + ex.Message + "|");
@@ -333,6 +343,22 @@ static class LumiSetup
         }
     }
 
+    internal const string PolicyBlockedTitle = "Scripts are turned off on this computer.";
+    internal const string PolicyBlockedDetail = "An administrator has blocked PowerShell scripts, so Lumi cannot set up here. Ask them to allow it, then run setup again.";
+
+    static void WriteEngineLog(string installRoot, string text)
+    {
+        try
+        {
+            string dir = string.IsNullOrEmpty(installRoot)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lumi", "logs")
+                : Path.Combine(installRoot, "logs");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "install.log"), text + Environment.NewLine);
+        }
+        catch (Exception) { }
+    }
+
     static int InvokeScript(string script, bool uninstall, bool removeOllama, string installRoot)
     {
         string dll = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\System.Management.Automation.dll");
@@ -347,7 +373,7 @@ static class LumiSetup
             sma = Assembly.LoadFrom(dll);
         }
         Type psType = sma.GetType("System.Management.Automation.PowerShell");
-        object ps = FindMethod(psType, "Create").Invoke(null, null);
+        object ps = CreateEngineHost(sma, psType);
         try
         {
             FindMethod(psType, "AddCommand", typeof(string)).Invoke(ps, new object[] { script });
@@ -389,7 +415,13 @@ static class LumiSetup
         }
         catch (TargetInvocationException ex)
         {
-            if (ex.InnerException != null) throw ex.InnerException;
+            Exception inner = ex.InnerException != null ? ex.InnerException : ex;
+            if (LooksLikePolicyBlock(inner)) throw new PolicyBlockedException(inner);
+            throw inner;
+        }
+        catch (Exception ex)
+        {
+            if (LooksLikePolicyBlock(ex)) throw new PolicyBlockedException(ex);
             throw;
         }
         finally
@@ -397,6 +429,57 @@ static class LumiSetup
             IDisposable disposable = ps as IDisposable;
             if (disposable != null) disposable.Dispose();
         }
+    }
+
+    // The engine runs inside this program. Its runspace is told, for this run only, to
+    // ignore the computer's script setting (the same as "powershell -ExecutionPolicy Bypass").
+    // Nothing on the computer is changed. A rule set by an administrator (Group Policy)
+    // still wins over this, and that case gets its own plain message.
+    static object CreateEngineHost(Assembly sma, Type psType)
+    {
+        Type issType = sma.GetType("System.Management.Automation.Runspaces.InitialSessionState");
+        MethodInfo createDefault = issType != null ? issType.GetMethod("CreateDefault", Type.EmptyTypes) : null;
+        PropertyInfo policy = issType != null ? issType.GetProperty("ExecutionPolicy") : null;
+        MethodInfo withState = issType != null ? psType.GetMethod("Create", new Type[] { issType }) : null;
+        if (createDefault == null || policy == null || withState == null || !policy.PropertyType.IsEnum)
+        {
+            return FindMethod(psType, "Create").Invoke(null, null);
+        }
+        object state = createDefault.Invoke(null, null);
+        policy.SetValue(state, Enum.Parse(policy.PropertyType, "Bypass"), null);
+        return withState.Invoke(null, new object[] { state });
+    }
+
+    internal static bool LooksLikePolicyBlock(Exception ex)
+    {
+        for (Exception e = ex; e != null; e = e.InnerException)
+        {
+            string name = e.GetType().Name;
+            string text = e.Message ?? "";
+            if (name == "PSSecurityException") return true;
+            if (text.IndexOf("running scripts is disabled", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (text.IndexOf("is not digitally signed", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (text.IndexOf("about_Execution_Policies", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        }
+        return false;
+    }
+
+    // For the log only: which rules the administrator set, never anything about the person.
+    internal static string DescribePolicyRules()
+    {
+        StringBuilder text = new StringBuilder();
+        string[] hives = new string[] { "HKEY_LOCAL_MACHINE", "HKEY_CURRENT_USER" };
+        foreach (string hive in hives)
+        {
+            string key = hive + @"\SOFTWARE\Policies\Microsoft\Windows\PowerShell";
+            object enable = null;
+            object level = null;
+            try { enable = Microsoft.Win32.Registry.GetValue(key, "EnableScripts", null); } catch (Exception) { }
+            try { level = Microsoft.Win32.Registry.GetValue(key, "ExecutionPolicy", null); } catch (Exception) { }
+            text.Append(hive).Append(" EnableScripts=").Append(enable == null ? "(not set)" : enable.ToString());
+            text.Append(" ExecutionPolicy=").Append(level == null ? "(not set)" : level.ToString()).Append("; ");
+        }
+        return text.ToString();
     }
 
     static MethodInfo FindMethod(Type type, string name, params Type[] types)
@@ -451,6 +534,11 @@ static class LumiSetup
     }
 }
 
+sealed class PolicyBlockedException : Exception
+{
+    public PolicyBlockedException(Exception inner) : base(inner.Message, inner) { }
+}
+
 sealed class LumiWindow : Form
 {
     readonly bool uninstall;
@@ -474,6 +562,8 @@ sealed class LumiWindow : Form
     bool started;
     bool finished;
     bool sawError;
+    string blockedTitle;
+    string blockedDetail;
 
     public string InstallRoot = "";
     public int ExitCode { get { return exitCode; } }
@@ -897,6 +987,11 @@ sealed class LumiWindow : Form
                 ShowScreen("error");
                 title.Text = one.Length > 0 ? one : "We can try that once more. Run setup again.";
                 detail.Text = two;
+                if (one == LumiSetup.PolicyBlockedTitle)
+                {
+                    blockedTitle = one;
+                    blockedDetail = two;
+                }
                 exitCode = 1;
             }
             else if (kind == "exit")
@@ -915,6 +1010,11 @@ sealed class LumiWindow : Form
                     title.Text = "We can try that once more. Run setup again.";
                 }
                 else ShowScreen("error");
+                if (blockedTitle != null && code != 0)
+                {
+                    title.Text = blockedTitle;
+                    detail.Text = blockedDetail;
+                }
             }
             return;
         }
